@@ -2804,7 +2804,7 @@ function drawScene() {
   landings = landings.filter(l => time - l.t0 < 4);
   for (const l of landings) {
     // it hits the sand right where it is and stops dead: no drift, no float
-    const kf = FLOOR_K[0], sinkT = 0, el = time - l.t0, fx = W / 2 + (l.x - W / 2) * kf + deepCam.x, fy = H / 2 + (l.y - H / 2) * kf + deepCam.y; // on the sand, far below
+    const kf = FLOOR_K[0], sinkT = 0, el = time - l.t0, fx = l.x + deepCam.x, fy = l.y + deepCam.y; // on the sand, right on the shot's line
     if (l.fd === 3) continue; // fell into the trench: gone into the dark
     const k = (el - sinkT) / 4, dim = [1, 0.7, 0.45][l.fd], pk = clamp((el - sinkT) / 0.7, 0, 1), z = kf;
     if (pk < 1) { ctx.strokeStyle = `rgba(255,240,205,${0.6 * (1 - pk) * dim})`; ctx.lineWidth = 2.2 * S * (1 - pk) * z; ell(fx, fy, (5 + pk * 30) * S * z, (4 + pk * 26) * S * z); ctx.stroke(); }
@@ -2835,7 +2835,7 @@ function drawScene() {
     b.vs = sc; b.zm = air > 0 ? -TLV_H[tlv] * air : uw * SAND_D; // metres: minus = above the water, plus = below it
     // where it shows on screen: under water it sinks TOWARD THE CENTRE of the view (true perspective from above),
     // so a round going down really looks like it goes down; plus the floor's drift by depth (drawing only)
-    const zf0 = zFrac(b.zm), kk = b.zm > 0 ? CAM_H / (CAM_H + b.zm / 1.33) : 1, X = W / 2 + (b.x - W / 2) * kk + deepCam.x * zf0, Y = H / 2 + (b.y - H / 2) * kk + deepCam.y * zf0;
+    const zf0 = zFrac(b.zm), kk = 1, X = b.x + deepCam.x * zf0, Y = b.y + deepCam.y * zf0; // straight along the barrel's line (only the floor's slow drift by depth)
     const m = bulletSpeedMul(b), slow = clamp((WATER_MUL0 - m) / (WATER_MUL0 - WATER_MUL1), 0, 1); // 0 just in .. 1 settled
     let a = Math.atan2(b.vy, b.vx);
     const len = (14 + b.lvl * 2) * S * sc, wd = (5 + b.lvl * 0.8) * S * sc;
@@ -2849,7 +2849,7 @@ function drawScene() {
     { // its shadow on the SAND, sun from the top left: far off to the side and big and soft while the round is high,
       // closing in, shrinking and darkening as it sinks, until it meets the round on the sand
       const hgt = clamp((SAND_D - (b.zm ?? 0)) / (SAND_D + TLV_H[3]), 0, 1), so = hgt * 70 * S, sz = 1 + hgt * 1.6;
-      const kf = FLOOR_K[0], sxs = W / 2 + (b.x - W / 2) * kf + deepCam.x + so * 0.7 * kf, sys = H / 2 + (b.y - H / 2) * kf + deepCam.y + so * kf, sl = (14 + b.lvl * 2) * S * 0.45 * sz * kf, sw = (5 + b.lvl * 0.8) * S * 0.6 * sz * kf; // on the sand, far below
+      const kf = FLOOR_K[0], sxs = b.x + deepCam.x + so * 0.7 * kf, sys = b.y + deepCam.y + so * kf, sl = (14 + b.lvl * 2) * S * 0.45 * sz * kf, sw = (5 + b.lvl * 0.8) * S * 0.6 * sz * kf; // on the sand, far below
       ctx.save(); ctx.translate(sxs, sys); ctx.rotate(a); ctx.fillStyle = `rgba(40,30,15,${0.5 - hgt * 0.38})`;
       rr(-sl / 2, -sw / 2, sl, sw, sw / 2); ctx.fill(); if (hgt > 0.15) { const f2 = 1 + hgt * 0.8; ctx.globalAlpha = 0.5; rr(-sl * f2 / 2, -sw * f2 / 2, sl * f2, sw * f2, sw * f2 / 2); ctx.fill(); } ctx.restore(); // soft edge from a second, larger faint layer (a blur filter per round was too slow)
     }
@@ -2954,7 +2954,7 @@ function drawEnvTest() {
   envLayer = 'live'; drawEnvTestBody(); // range rings and readout, on top of the walls
   // live: your newest round's height / depth, written next to it
   const nb = bullets.filter(q => q.seat === s && q.zm != null).pop();
-  if (nb) { const zf = zFrac(nb.zm), kk = nb.zm > 0 ? CAM_H / (CAM_H + nb.zm / 1.33) : 1, x = W / 2 + (nb.x - W / 2) * kk + dx * zf + 14 * S, y = H / 2 + (nb.y - H / 2) * kk + dy * zf; ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; const t = nb.zm < 0 ? `${(-nb.zm).toFixed(1)} m above water` : `${nb.zm.toFixed(1)} m deep`; ctx.lineWidth = 3 * S; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(t, x, y); ctx.fillStyle = nb.zm < 0 ? '#fff' : '#9fdcff'; ctx.fillText(t, x, y); ctx.restore(); }
+  if (nb) { const zf = zFrac(nb.zm), x = nb.x + dx * zf + 14 * S, y = nb.y + dy * zf; ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; const t = nb.zm < 0 ? `${(-nb.zm).toFixed(1)} m above water` : `${nb.zm.toFixed(1)} m deep`; ctx.lineWidth = 3 * S; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(t, x, y); ctx.fillStyle = nb.zm < 0 ? '#fff' : '#9fdcff'; ctx.fillText(t, x, y); ctx.restore(); }
 }
 function drawEnvTestBody() {
   // ONE GUN (P1) and a measuring box: the sand walls are covered by rulers in metres measured from the gun,
@@ -3089,7 +3089,7 @@ function drawEnvTestBody() {
   const sg = shotGeom(s), airD = sg.air, rng = sg.range;
   ctx.setLineDash([6 * S, 6 * S]); ctx.lineWidth = 2 * S;
   ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.beginPath(); ctx.arc(p.x, p.y, bl + airD, s.normal - MAX_OFF, s.normal + MAX_OFF); ctx.stroke();
-  ctx.save(); ctx.translate(deepCam.x + W / 2, deepCam.y + H / 2); ctx.scale(kf, kf); ctx.translate(-W / 2, -H / 2); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); ctx.lineWidth = 2 * S / kf; ctx.setLineDash([6 * S / kf, 6 * S / kf]); // the landing ring lies on the sand
+  ctx.save(); ctx.translate(deepCam.x, deepCam.y); ctx.lineWidth = 2 * S; ctx.setLineDash([6 * S, 6 * S]); // the landing ring lies on the sand
   ctx.strokeStyle = s.color; ctx.beginPath(); ctx.arc(p.x, p.y, bl + rng, s.normal - MAX_OFF, s.normal + MAX_OFF); ctx.stroke();
   ctx.restore();
   ctx.setLineDash([]);
