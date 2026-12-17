@@ -518,105 +518,189 @@ function sfx(name) {
 }
 
 // ================= MUSIC =================
-// An original battle song played live by the browser: pounding taiko, a driving distorted bass, sharp shamisen-style
-// riffs and a screaming flute lead, in the tense Japanese "in" scale. Faster and heavier in boss waves.
-// It never touches Math.random (its own seeded numbers), and only runs where the browser has Web Audio (never in the lab).
-const music = {gain: null, bus: null, next: 0, step: 0, bar: 0, rng: null, riff: [], lead: [], timer: 0, bpm: 140, noise: null};
-const IN = [0, 1, 5, 7, 8]; // in scale: root, minor 2nd, 4th, 5th, minor 6th
-const ROOT = 50; // D3
+// An original dark, cinematic war song played live by the browser, Japanese style: a taiko ensemble (odaiko booms,
+// shime-daiko rolls), deep 808 sub-bass with slides, trap hi-hats, a dark "ahh" choir, a koto ostinato with echo,
+// a shakuhachi lead and a temple bell, in the "in" scale, in a big hall. 16-bar cycle: intro, build, drop.
+// Boss waves stay in the drop; night scenes stay quiet. Its own seeded numbers (never Math.random); never runs in the lab.
+const music = {gain: null, verb: null, dly: null, next: 0, step: 0, bar: 0, rng: null, lead: [], timer: 0, bpm: 140, noise: null};
 const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
-function musicNote(deg, oct = 0) { const n = IN.length, o = Math.floor(deg / n), d = ((deg % n) + n) % n; return ROOT + IN[d] + 12 * (o + oct); }
+const IN = [0, 1, 5, 7, 8]; // in scale on D: D Eb G A Bb
+const inNote = (deg, base = 62) => { const n = IN.length, o = Math.floor(deg / n), d = ((deg % n) + n) % n; return base + IN[d] + 12 * o; };
+const CHORDS = [38, 34, 31, 33]; // 808 roots, two bars each: D, Bb, G, A
 function musicMood() { const sc = director && director.scene; return sc && sc.boss ? 'boss' : sc && sc.dark ? 'night' : 'fight'; }
 function musicSetup() {
   music.rng = pondRng(8803);
-  music.gain = actx.createGain(); music.gain.gain.value = 0.5;
-  // low-end boost on the whole song
-  const shelf = actx.createBiquadFilter(); shelf.type = 'lowshelf'; shelf.frequency.value = 140; shelf.gain.value = 9;
-  music.gain.connect(shelf); shelf.connect(master);
-  // a grit bus: soft clipping for the bass and riffs
-  const ws = actx.createWaveShaper(), curve = new Float32Array(1024);
-  for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(x * 3.2); }
-  ws.curve = curve; ws.oversample = '2x';
-  const post = actx.createGain(); post.gain.value = 0.55;
-  ws.connect(post); post.connect(music.gain); music.bus = ws;
-  const len = actx.sampleRate, buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = music.rng() * 2 - 1;
-  music.noise = buf;
+  music.gain = actx.createGain(); music.gain.gain.value = 0.55;
+  const shelf = actx.createBiquadFilter(); shelf.type = 'lowshelf'; shelf.frequency.value = 120; shelf.gain.value = 8;
+  const comp = actx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.2;
+  music.gain.connect(shelf); shelf.connect(comp); comp.connect(master);
+  // hall reverb from a generated impulse
+  const len = Math.floor(actx.sampleRate * 2.8), ir = actx.createBuffer(2, len, actx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (music.rng() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+  music.verb = actx.createGain(); const conv = actx.createConvolver(); conv.buffer = ir; const vOut = actx.createGain(); vOut.gain.value = 0.5;
+  music.verb.connect(conv); conv.connect(vOut); vOut.connect(music.gain);
+  // dotted-8th echo for the koto and flute
+  music.dly = actx.createGain(); const dl = actx.createDelay(1); dl.delayTime.value = (60 / music.bpm) * 0.75; const fb = actx.createGain(); fb.gain.value = 0.38;
+  const dOut = actx.createGain(); dOut.gain.value = 0.45; const dlp = actx.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 2600;
+  music.dly.connect(dl); dl.connect(dlp); dlp.connect(fb); fb.connect(dl); dlp.connect(dOut); dOut.connect(music.gain); dOut.connect(music.verb);
+  const nl = actx.sampleRate, nb = actx.createBuffer(1, nl, actx.sampleRate), nd = nb.getChannelData(0);
+  for (let i = 0; i < nl; i++) nd[i] = music.rng() * 2 - 1;
+  music.noise = nb;
 }
-function noiseHit(t, dur, vol, freq, type = 'highpass') {
+// route a voice: dry to the mix, plus optional sends to the reverb and the echo
+function out(node, verb = 0, echo = 0) {
+  node.connect(music.gain);
+  if (verb) { const s = actx.createGain(); s.gain.value = verb; node.connect(s); s.connect(music.verb); }
+  if (echo) { const s = actx.createGain(); s.gain.value = echo; node.connect(s); s.connect(music.dly); }
+}
+function noise(t, dur, vol, freq, type, verb = 0, q = 1) {
   const src = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
-  src.buffer = music.noise; f.type = type; f.frequency.value = freq;
+  src.buffer = music.noise; f.type = type; f.frequency.value = freq; f.Q.value = q;
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(f); f.connect(g); g.connect(music.gain); src.start(t, music.rng() * 0.5); src.stop(t + dur + 0.02);
+  src.connect(f); f.connect(g); out(g, verb); src.start(t, music.rng() * 0.8); src.stop(t + dur + 0.02);
 }
-function taiko(t, vol, pitch = 1) {
+// odaiko: the big drum, a deep boom with a skin slap
+function odaiko(t, vol) {
   const o = actx.createOscillator(), g = actx.createGain();
-  o.type = 'sine'; o.frequency.setValueAtTime(110 * pitch, t); o.frequency.exponentialRampToValueAtTime(34 * pitch, t + 0.3);
-  g.gain.setValueAtTime(vol * 1.25, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
-  o.connect(g); g.connect(music.gain); o.start(t); o.stop(t + 0.65);
-  noiseHit(t, 0.05, vol * 0.35, 900, 'lowpass'); // the skin slap
+  o.type = 'sine'; o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.4);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+  o.connect(g); out(g, 0.35); o.start(t); o.stop(t + 1.15);
+  noise(t, 0.09, vol * 0.5, 700, 'lowpass', 0.3);
 }
-function rim(t, vol) { noiseHit(t, 0.04, vol, 3500, 'bandpass'); }
-function hat(t, vol) { noiseHit(t, 0.03, vol, 8000); }
-function bass(t, hz, dur, vol) {
-  const o = actx.createOscillator(), o2 = actx.createOscillator(), f = actx.createBiquadFilter(), g = actx.createGain();
-  o.type = 'sawtooth'; o2.type = 'square'; o.frequency.value = hz; o2.frequency.value = hz / 2;
-  f.type = 'lowpass'; f.Q.value = 6; f.frequency.setValueAtTime(1400, t); f.frequency.exponentialRampToValueAtTime(220, t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(f); o2.connect(f); f.connect(g); g.connect(music.bus); o.start(t); o2.start(t); o.stop(t + dur + 0.02); o2.stop(t + dur + 0.02);
-  const sub = actx.createOscillator(), sg = actx.createGain(); // clean sub-bass you feel more than hear
-  sub.type = 'sine'; sub.frequency.value = hz / 2;
-  sg.gain.setValueAtTime(0.0001, t); sg.gain.exponentialRampToValueAtTime(vol * 1.6, t + 0.01); sg.gain.exponentialRampToValueAtTime(0.0001, t + dur * 1.3);
-  sub.connect(sg); sg.connect(music.gain); sub.start(t); sub.stop(t + dur * 1.3 + 0.02);
+// shime-daiko: small, tight, high drum
+function shime(t, vol) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = 'triangle'; o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(260, t + 0.06);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+  o.connect(g); out(g, 0.25); o.start(t); o.stop(t + 0.14);
+  noise(t, 0.04, vol * 0.7, 2500, 'bandpass', 0.2, 1.5);
 }
-function shamisen(t, hz, vol) {
-  const o = actx.createOscillator(), f = actx.createBiquadFilter(), g = actx.createGain();
-  o.type = 'sawtooth'; o.frequency.setValueAtTime(hz * 1.03, t); o.frequency.exponentialRampToValueAtTime(hz, t + 0.03);
-  f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(hz * 4, t); f.frequency.exponentialRampToValueAtTime(hz * 1.5, t + 0.25);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
-  o.connect(f); f.connect(g); g.connect(music.bus); o.start(t); o.stop(t + 0.32);
-  noiseHit(t, 0.015, vol * 0.6, 4000); // the plectrum snap
+// 808: long sine sub with a punchy start, optional slide to the next note
+function k808(t, midi, dur, vol, slideTo) {
+  const o = actx.createOscillator(), g = actx.createGain(), ws = actx.createWaveShaper(), c = new Float32Array(256);
+  for (let i = 0; i < 256; i++) { const x = i / 127.5 - 1; c[i] = Math.tanh(x * 2); }
+  ws.curve = c;
+  const hz = midiHz(midi);
+  o.type = 'sine'; o.frequency.setValueAtTime(hz * 3.2, t); o.frequency.exponentialRampToValueAtTime(hz, t + 0.035);
+  if (slideTo) { o.frequency.setValueAtTime(hz, t + dur * 0.55); o.frequency.exponentialRampToValueAtTime(midiHz(slideTo), t + dur * 0.9); }
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.setValueAtTime(vol, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(ws); ws.connect(g); out(g); o.start(t); o.stop(t + dur + 0.02);
 }
-function leadFlute(t, hz, dur, vol) {
-  const o = actx.createOscillator(), o2 = actx.createOscillator(), g = actx.createGain(), lfo = actx.createOscillator(), lg = actx.createGain();
-  o.type = 'triangle'; o2.type = 'square';
-  o.frequency.setValueAtTime(hz * 0.94, t); o.frequency.exponentialRampToValueAtTime(hz, t + 0.08); // a fierce scoop into the note
-  o2.frequency.setValueAtTime(hz * 0.94, t); o2.frequency.exponentialRampToValueAtTime(hz, t + 0.08);
-  lfo.frequency.value = 6.5; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(hz * 0.02, t + dur * 0.7);
-  lfo.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency);
-  const g2 = actx.createGain(); g2.gain.value = 0.18;
-  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.04); g.gain.setValueAtTime(vol, t + dur * 0.75); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g); o2.connect(g2); g2.connect(g); g.connect(music.gain);
-  o.start(t); o2.start(t); lfo.start(t); o.stop(t + dur + 0.02); o2.stop(t + dur + 0.02); lfo.stop(t + dur + 0.02);
-  noiseHit(t, 0.12, vol * 0.4, hz * 2, 'bandpass'); // breath
+function clap(t, vol) {
+  for (let i = 0; i < 3; i++) noise(t + i * 0.011, 0.05, vol * (i === 2 ? 1 : 0.6), 1400, 'bandpass', 0, 1.2);
+  noise(t + 0.022, 0.25, vol * 0.35, 1200, 'bandpass', 0.6, 0.8);
 }
-function newRiff() { const r = []; for (let i = 0; i < 16; i++) r.push(i % 4 === 0 ? 0 : music.rng() < 0.55 ? [0, 1, 3, 4, 5][(music.rng() * 5) | 0] : null); return r; }
-function newLead() { const l = []; let d = 7; for (let i = 0; i < 8; i++) { d = clamp(d + Math.round((music.rng() - 0.45) * 4), 5, 12); l.push(music.rng() < 0.2 ? null : d); } return l; }
-// one 16th-note step
+function hat(t, vol) { noise(t, 0.035, vol, 9000, 'highpass'); }
+function koto(t, midi, vol) {
+  const hz = midiHz(midi), o = actx.createOscillator(), o2 = actx.createOscillator(), f = actx.createBiquadFilter(), g = actx.createGain(), g2 = actx.createGain();
+  o.type = 'triangle'; o2.type = 'sawtooth'; g2.gain.value = 0.18;
+  o.frequency.setValueAtTime(hz * 1.015, t); o.frequency.exponentialRampToValueAtTime(hz, t + 0.04); o2.frequency.setValueAtTime(hz, t);
+  f.type = 'lowpass'; f.frequency.setValueAtTime(4200, t); f.frequency.exponentialRampToValueAtTime(700, t + 0.5);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+  o.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); out(g, 0.35, 0.5); o.start(t); o2.start(t); o.stop(t + 1.25); o2.stop(t + 1.25);
+}
+// dark choir: detuned saws through two vowel formants ("ah"), slow swell
+function choir(t, midis, dur, vol) {
+  const g = actx.createGain(), f1 = actx.createBiquadFilter(), f2 = actx.createBiquadFilter(), mix = actx.createGain();
+  f1.type = 'bandpass'; f1.frequency.value = 750; f1.Q.value = 5; f2.type = 'bandpass'; f2.frequency.value = 1150; f2.Q.value = 6;
+  mix.connect(f1); mix.connect(f2); f1.connect(g); f2.connect(g);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.35); g.gain.setValueAtTime(vol, t + dur * 0.75); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  out(g, 0.8);
+  for (const m of midis) for (const det of [-9, 0, 8]) { const o = actx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = midiHz(m); o.detune.value = det; o.connect(mix); o.start(t); o.stop(t + dur + 0.05); }
+}
+function shakuhachi(t, midi, dur, vol, bend) {
+  const hz = midiHz(midi), o = actx.createOscillator(), g = actx.createGain(), lfo = actx.createOscillator(), lg = actx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(hz * (bend ? 0.94 : 0.985), t); o.frequency.exponentialRampToValueAtTime(hz, t + (bend ? 0.35 : 0.1)); // meri: a slow scoop up into the note
+  lfo.frequency.value = 5; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(hz * 0.015, t + dur * 0.8);
+  lfo.connect(lg); lg.connect(o.frequency);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.12); g.gain.setValueAtTime(vol * 0.9, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); out(g, 0.5, 0.35); o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
+  noise(t, Math.min(0.5, dur), vol * 0.45, hz * 2, 'bandpass', 0.5, 3); // breath through the bamboo
+}
+// temple bell: inharmonic partials with a long ring
+function bell(t, midi, vol) {
+  const hz = midiHz(midi);
+  for (const [r, a, d] of [[1, 1, 6], [2.76, 0.5, 4], [5.4, 0.3, 2.5], [8.93, 0.15, 1.5]]) {
+    const o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine'; o.frequency.value = hz * r;
+    g.gain.setValueAtTime(vol * a, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); out(g, 0.7); o.start(t); o.stop(t + d + 0.05);
+  }
+}
+// hyoshigi: two wooden clappers struck together (the kabuki "clack")
+function hyoshigi(t, vol) {
+  for (const [dt, v] of [[0, 1], [0.16, 0.8]]) {
+    const o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine'; o.frequency.value = 1850;
+    g.gain.setValueAtTime(vol * v, t + dt); g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.07);
+    o.connect(g); out(g, 0.6); o.start(t + dt); o.stop(t + dt + 0.08);
+    noise(t + dt, 0.03, vol * v * 0.8, 3200, 'bandpass', 0.5, 4);
+  }
+}
+// kakegoe: a drummer's shout, a voiced vowel sliding in pitch ("yo-o!" or "ha!")
+function kakegoe(t, vol, kind) {
+  const dur = kind === 'yo' ? 0.55 : 0.22, src = actx.createOscillator(), mix = actx.createGain(), g = actx.createGain();
+  src.type = 'sawtooth';
+  if (kind === 'yo') { src.frequency.setValueAtTime(170, t); src.frequency.linearRampToValueAtTime(260, t + 0.12); src.frequency.linearRampToValueAtTime(200, t + dur); }
+  else { src.frequency.setValueAtTime(240, t); src.frequency.exponentialRampToValueAtTime(170, t + dur); }
+  const vowel = kind === 'yo' ? [[450, 8], [800, 9]] : [[800, 6], [1250, 8]];
+  for (const [f, q] of vowel) { const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q; src.connect(bp); bp.connect(mix); }
+  if (kind === 'yo') { const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(2200, t); bp.frequency.linearRampToValueAtTime(800, t + 0.1); bp.Q.value = 6; src.connect(bp); bp.connect(mix); } // the "y" glide
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.setValueAtTime(vol, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  mix.connect(g); out(g, 0.5); src.start(t); src.stop(t + dur + 0.02);
+  noise(t, 0.06, vol * 0.5, 1500, 'bandpass', 0.3, 1); // breath of the shout
+}
+// chanchiki: the small festival hand gong
+function chanchiki(t, vol) {
+  for (const [r, a] of [[1, 1], [1.48, 0.6], [2.33, 0.4]]) { const o = actx.createOscillator(), g = actx.createGain(); o.type = 'square'; o.frequency.value = 1320 * r; g.gain.setValueAtTime(vol * a * 0.4, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18); const hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900; o.connect(hp); hp.connect(g); out(g, 0.3); o.start(t); o.stop(t + 0.2); }
+}
+// shinobue: the high bamboo festival flute, with quick finger trills
+function shinobue(t, midi, dur, vol, trill) {
+  const hz = midiHz(midi), o = actx.createOscillator(), g = actx.createGain();
+  o.type = 'triangle'; o.frequency.setValueAtTime(hz, t);
+  if (trill) for (let k = 0; k < 4; k++) { o.frequency.setValueAtTime(hz * 1.122, t + k * 0.07 + 0.035); o.frequency.setValueAtTime(hz, t + k * 0.07 + 0.07); }
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.03); g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); out(g, 0.45, 0.3); o.start(t); o.stop(t + dur + 0.02);
+  noise(t, 0.08, vol * 0.5, hz * 2.5, 'bandpass', 0.3, 4);
+}
+const KOTO = [0, 3, 4, 3, 5, 3, 4, 3, 0, 3, 4, 3, 6, 4, 3, 1]; // the ostinato, in scale degrees above D4
+function newLead() { const l = []; let d = 5; for (let i = 0; i < 8; i++) { d = clamp(d + Math.round((music.rng() - 0.5) * 3), 3, 9); l.push(music.rng() < 0.3 ? null : d); } return l; }
 function musicStep(t) {
-  const mood = musicMood(), st = music.step, s16 = st % 16, boss = mood === 'boss', night = mood === 'night';
-  const roots = boss ? [0, 0, 1, 0, 3, 3, 1, 4] : [0, 0, 3, 3, 1, 1, 4, 3]; // chord root per bar
-  const root = roots[music.bar % 8], beat = 60 / music.bpm;
-  if (s16 === 0 && music.bar % 4 === 0) { if (music.bar % 8 === 0 || !music.riff.length) music.riff = newRiff(); music.lead = newLead(); }
-  // drums: taiko on the beat (and the offbeats in boss waves), rims and hats driving the 16ths
-  if (s16 % 4 === 0) taiko(t, s16 === 0 ? 0.55 : 0.4);
-  if (boss && s16 % 4 === 2) taiko(t, 0.28, 1.4);
-  if (s16 === 14 || (boss && s16 === 15)) taiko(t, 0.3, 1.25);
-  if (s16 === 4 || s16 === 12) rim(t, night ? 0.12 : 0.22);
-  if (!night || s16 % 2 === 0) hat(t, s16 % 2 ? 0.035 : 0.06);
-  if (music.bar % 8 === 7 && s16 >= 12) taiko(t, 0.35 + (s16 - 12) * 0.05, 1.1 + (s16 - 12) * 0.1); // fill into the next phrase
-  // bass: a driving 8th-note pulse on the chord root, a jump to the 5th at the end of the bar
-  if (s16 % 2 === 0) bass(t, midiHz(musicNote(root + (s16 >= 12 && s16 < 14 ? 3 : 0), -1)), beat * 0.45, night ? 0.18 : 0.3);
-  // shamisen riff in 16ths
-  const r = music.riff[s16]; if (r != null && !night) shamisen(t, midiHz(musicNote(root + r, 1)), boss ? 0.16 : 0.12);
-  // flute lead: on in the second half of every 4-bar phrase, every bar in boss waves
-  if ((boss || music.bar % 4 >= 2) && s16 % 2 === 0) { const d = music.lead[s16 / 2]; if (d != null && (s16 % 4 === 0 || music.rng() < 0.5)) leadFlute(t, midiHz(musicNote(root + d)), beat * (s16 % 4 === 0 ? 0.9 : 0.45), night ? 0.06 : 0.1); }
+  const mood = musicMood(), s = music.step % 16, bar = music.bar, beat = 60 / music.bpm, st = beat / 4;
+  const sec = mood === 'boss' ? 'drop' : mood === 'night' ? (bar % 16 < 8 ? 'intro' : 'build') : (bar % 16 < 4 ? 'intro' : bar % 16 < 8 ? 'build' : 'drop');
+  const chordI = Math.floor(bar / 2) % 4, root = CHORDS[chordI], nextRoot = CHORDS[(chordI + 1) % 4];
+  const night = mood === 'night' ? 0.6 : 1;
+  if (s === 0 && bar % 8 === 0) { bell(t, 74, 0.09 * night); if (bar % 16 === 0) music.lead = newLead(); }
+  if (s === 0 && bar % 2 === 0) choir(t, [root + 24, root + 31, root + 36].concat(chordI === 0 ? [root + 37] : []), beat * 8, (sec === 'drop' ? 0.05 : 0.04) * night);
+  // koto ostinato: 8ths in the intro and build, 16ths in the drop
+  if (sec === 'drop' || s % 2 === 0) koto(t, inNote(KOTO[s] + (chordI === 1 ? -1 : chordI === 2 ? -2 : chordI === 3 ? -1 : 0)), (s % 4 === 0 ? 0.09 : 0.06) * night);
+  // taiko
+  if (sec !== 'intro' && s === 0) odaiko(t, 0.55);
+  if (sec === 'intro' && s === 0 && bar % 2 === 0) odaiko(t, 0.35 * night);
+  if (sec === 'build') { const roll = (bar % 4) / 4; if (s % 2 === 0 || (bar % 4 === 3 && s >= 8)) shime(t, (0.08 + roll * 0.12 + s / 160) * night); if (bar % 4 === 3 && s === 12) odaiko(t, 0.5); }
+  if (sec === 'drop') {
+    // 808 pattern with a slide into the next chord at the end of every 2nd bar
+    const hits = mood === 'boss' ? [0, 3, 6, 8, 10, 14] : [0, 6, 10];
+    if (hits.includes(s)) { const last = bar % 2 === 1 && s === hits[hits.length - 1]; k808(t, root, st * (last ? 4 : 3) * 1.1, 0.5, last ? nextRoot : 0); }
+    if (s === 8) { clap(t, 0.28); odaiko(t, 0.4); }
+    if (s === 4 || s === 12) shime(t, 0.1);
+    // trap hats: 16ths, with a triplet roll at the end of every other bar
+    if (bar % 2 === 1 && s >= 14) for (let k = 0; k < 3; k++) hat(t + k * st / 3, 0.05 + k * 0.01);
+    else hat(t, s % 4 === 2 ? 0.07 : 0.04);
+    if (mood === 'boss' && s % 4 === 2) odaiko(t, 0.28);
+    // shakuhachi lead in the second half of the drop
+    if (bar % 16 >= 12 || mood === 'boss') { const d = music.lead[s / 2]; if (s % 2 === 0 && d != null && (s % 4 === 0 || music.rng() < 0.4)) shakuhachi(t, inNote(d, 62), beat * (s % 4 === 0 ? 1.5 : 0.7), 0.08, music.rng() < 0.4); }
+  }
+  // festival and theatre: clappers before each new section, shouts on the big hits, gong in the drop, flute in the build
+  if (bar % 4 === 3 && s === 12) hyoshigi(t, 0.16 * night);
+  if (s === 0 && (bar % 16 === 8 || (mood === 'boss' && bar % 4 === 0))) kakegoe(t, 0.16, 'yo');
+  if (sec === 'build' && bar % 4 === 3 && s === 14) kakegoe(t, 0.15, 'ha');
+  if (sec === 'drop' && (s === 2 || s === 6 || s === 10 || s === 11 || s === 14)) chanchiki(t, s === 10 ? 0.05 : 0.035);
+  if (sec === 'build' && s % 4 === 0 && bar % 2 === 1) { const d = [7, 8, 9, 8][s / 4]; shinobue(t, inNote(d, 74), beat * 0.9, 0.05 * night, s === 8); }
   music.step++; if (music.step % 16 === 0) music.bar++;
 }
 function musicTick() {
   if (!actx || actx.state !== 'running' || !settings.sound || !settings.music || paused || document.hidden) { music.next = 0; return; }
   if (!music.gain) musicSetup();
-  const mood = musicMood(); music.bpm = mood === 'boss' ? 165 : mood === 'night' ? 120 : 142;
   const stepLen = 60 / music.bpm / 4, now = actx.currentTime;
   // schedule a full second ahead, so a busy moment on screen (lots of shooting) never leaves the song without notes
   if (music.next < now) music.next = now + 0.05;
