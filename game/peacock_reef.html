@@ -449,7 +449,7 @@ const V_AIR = 12.3, TAU_W = 0.28, SINK_V = 5;
 // wall rebound, round size and bubble density. Drawing and feel only.
 // air: muzzle speed (m/s); keep: share of speed kept going into the water; drag: seconds for the water to take ~63% of
 // its speed; sink: settling speed after it hits something; zeroG: no gravity and no drag (pure geometry check)
-const PHYS_DEF = {steepFrom: 60, steepCut: 0, air: 30, keep: 0.8, drag: 2, run: 0.78, runHi: 0.88, run95: 0.12, runFull: 0.03, mass: 0.05, resist: 0.2, grav: 9.8, buoy: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, bend: 2, shrink: 0.72, angUp: 8, runCap: 30, tmode: 'line', heat: 0, heatSeat: 0, worldW: 18.2, dieTurn: true}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
+const PHYS_DEF = {steepFrom: 60, steepCut: 0, air: 30, keep: 0.8, drag: 2, run: 0.78, runHi: 0.88, run95: 0.12, runFull: 0.03, mass: 0.05, resist: 0.2, grav: 9.8, buoy: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, bend: 2, bendLen: 1.5, minR: 2.4, outline: true, shrink: 0.72, angUp: 8, runCap: 30, tmode: 'line', heat: 0, heatSeat: 0, worldW: 18.2, dieTurn: true}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
 let PHC = null; const phys = () => PHC || (PHC = Object.assign({}, PHYS_DEF, settings.phys || {}));
 /* DEPTH SHRINK (drawing only): things in the water are drawn smaller the deeper they are, down to (1 - shrink) at the
    sand. Rounds, their shadows, bubbles and targets all use it, so they agree. */
@@ -573,7 +573,7 @@ function physPanel() {
   if (!el) {
     el = document.createElement('div'); el.id = 'physPanel';
     el.style.cssText = 'position:fixed;right:64px;bottom:14px;z-index:30;background:rgba(10,18,30,.88);color:#dfe8f2;font:600 12px system-ui,sans-serif;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:6px 10px;max-width:270px;max-height:86vh;overflow-y:auto';
-    const rows = [['depth', 'Pool depth (m)', 3, 40, 1], ['cam', 'Camera height (m)', 10, 90, 1], ['steepFrom', 'Steep punch starts at (°)', 30, 89, 1], ['steepCut', 'Steep punch strength', 0, 1, 0.01], ['air', 'Projectile power: muzzle speed (m/s)', 8, 60, 1], ['mass', 'Projectile mass (kg)', 0.01, 0.5, 0.01], ['keep', 'Entry: speed kept into water', 0.2, 1, 0.01], ['resist', 'Water resistance (x)', 0.2, 5, 0.05], ['grav', 'Gravity (m/s²)', 0, 20, 0.1], ['buoy', 'Buoyancy (share of weight held up)', 0, 0.95, 0.01], ['run', 'Straight run: shortest share of the way down', 0, 1, 0.01], ['runHi', 'Straight run: longest share of the way down', 0, 1, 0.01], ['run95', 'Chance a round goes ~95% down', 0, 0.5, 0.01], ['runFull', 'Chance a round reaches the sand', 0, 0.2, 0.005], ['rebound', 'Wall rebound', 0, 0.6, 0.01], ['bend', 'Water bend: steeper line under water (1 = none)', 1, 3, 0.01], ['angUp', 'Gun can aim above level (°)', 0, 20, 1], ['runCap', 'Longest straight run (m)', 5, 60, 1], ['shrink', 'Depth shrink (size at the sand = 1 - this)', 0, 0.95, 0.01], ['size', 'Round size', 0.6, 2, 0.05], ['bubbles', 'Bubbles', 0, 3, 0.1]];
+    const rows = [['depth', 'Pool depth (m)', 3, 40, 1], ['cam', 'Camera height (m)', 10, 90, 1], ['steepFrom', 'Steep punch starts at (°)', 30, 89, 1], ['steepCut', 'Steep punch strength', 0, 1, 0.01], ['air', 'Projectile power: muzzle speed (m/s)', 8, 60, 1], ['mass', 'Projectile mass (kg)', 0.01, 0.5, 0.01], ['keep', 'Entry: speed kept into water', 0.2, 1, 0.01], ['resist', 'Water resistance (x)', 0.2, 5, 0.05], ['grav', 'Gravity (m/s²)', 0, 20, 0.1], ['buoy', 'Buoyancy (share of weight held up)', 0, 0.95, 0.01], ['run', 'Straight run: shortest share of the way down', 0, 1, 0.01], ['runHi', 'Straight run: longest share of the way down', 0, 1, 0.01], ['run95', 'Chance a round goes ~95% down', 0, 0.5, 0.01], ['runFull', 'Chance a round reaches the sand', 0, 0.2, 0.005], ['rebound', 'Wall rebound', 0, 0.6, 0.01], ['bend', 'Water bend: steeper line under water (1 = none)', 1, 3, 0.01], ['bendLen', 'Dive develops over (m, 0 = instant)', 0, 5, 0.1], ['minR', 'Smallest round size (px radius)', 0, 6, 0.1], ['angUp', 'Gun can aim above level (°)', 0, 20, 1], ['runCap', 'Longest straight run (m)', 5, 60, 1], ['shrink', 'Depth shrink (size at the sand = 1 - this)', 0, 0.95, 0.01], ['size', 'Round size', 0.6, 2, 0.05], ['bubbles', 'Bubbles', 0, 3, 0.1]];
     el.innerHTML = '<button id="physTog" style="background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:2px 0">Physics ▸</button><div id="physBody" style="display:none;margin-top:4px"></div>';
     document.body.appendChild(el);
     const body = el.querySelector('#physBody'), P = phys();
@@ -589,7 +589,7 @@ function physPanel() {
       inp.addEventListener('keydown', e => e.stopPropagation());
       body.appendChild(r);
     }
-    for (const [k, label] of [['walls', 'Tiled walls with depth numbers'], ['ortho', 'Straight-down camera (off = true perspective)'], ['guides', 'Show aim lines'], ['dieTurn', 'Round dies at the turn (end of straight run)'], ['zeroG', 'Geometry test: no gravity, no drag']]) {
+    for (const [k, label] of [['walls', 'Tiled walls with depth numbers'], ['ortho', 'Straight-down camera (off = true perspective)'], ['guides', 'Show aim lines'], ['dieTurn', 'Round dies at the turn (end of straight run)'], ['outline', 'Outline rounds under water (stand out)'], ['zeroG', 'Geometry test: no gravity, no drag']]) {
       const r = document.createElement('label'); r.style.cssText = 'display:block;margin:4px 0;cursor:pointer';
       r.innerHTML = `<input type="checkbox" ${P[k] ? 'checked' : ''}> ${label}`; const cb = r.querySelector('input');
       cb.addEventListener('change', () => { settings.phys = Object.assign({}, settings.phys, {[k]: cb.checked}); PHC = null; save(); if (typeof envCache !== 'undefined') envCache.key = ''; });
@@ -629,7 +629,12 @@ function physStep(b, dt, P) {
   const pz = b.z;
   const cD = 0.05 / 3 * P.resist, kD = cD / Math.max(0.005, P.mass), gW = P.grav * (1 - P.buoy); // drag F = cD v^2 (kg/m); per unit mass kD; weight in water = g (1 - buoyancy)
   if (b.st === 'air') b.vz += P.grav * g * dt;
-  else if (b.st === 'water') { if (!P.zeroG) { /* WATER: momentum against resistance. Drag grows with the square of the speed and pushes straight back along the
+  else if (b.st === 'water') { if (!P.zeroG) {
+      if (b.bendLeft > 0 && b.tdir) { /* turning into the dive: the direction swings toward the target dive over the first bendLen metres, speed unchanged */
+        const v0 = Math.hypot(b.vxw, b.vyw, b.vz), stp = v0 * dt, f = Math.min(1, stp / b.bendLeft), td = b.tdir;
+        if (v0 > 0) { let dx = b.vxw / v0, dy = b.vyw / v0, dz = b.vz / v0; dx += (td[0] - dx) * f; dy += (td[1] - dy) * f; dz += (td[2] - dz) * f; const n = Math.hypot(dx, dy, dz) || 1; b.vxw = dx / n * v0; b.vyw = dy / n * v0; b.vz = dz / n * v0; }
+        b.bendLeft -= stp;
+      } /* WATER: momentum against resistance. Drag grows with the square of the speed and pushes straight back along the
        round's own path, so it slows the round WITHOUT turning it: a fast round runs straight on in the line it came in.
        Only once it is slow does its weight (gravity minus buoyancy) win and bend it down to sinking. pen = how far the
        water takes to cut its speed to about a third (e times less); terminal sinking speed = sqrt(G * pen). */
@@ -646,9 +651,11 @@ function physStep(b, dt, P) {
       b.st = 'water'; b.run = 0;
       if (!P.zeroG && (P.bend ?? 2) > 1) { /* WATER BEND: at the surface the round turns toward straight down, like light entering water: sin(angle from vertical in water) = sin(angle in air) / bend. Same speed, steeper line. */
         const vh = Math.hypot(b.vxw, b.vyw), v = Math.hypot(vh, b.vz), al = Math.atan2(vh, Math.max(1e-6, b.vz)), aw = Math.asin(Math.sin(al) / (P.bend ?? 2)), nh = v * Math.sin(aw);
-        if (vh > 1e-6) { b.vxw *= nh / vh; b.vyw *= nh / vh; } b.vz = v * Math.cos(aw);
+        const tx = vh > 1e-6 ? b.vxw * nh / vh : 0, ty = vh > 1e-6 ? b.vyw * nh / vh : 0, tz = v * Math.cos(aw);
+        if ((P.bendLen ?? 1.5) > 0 && v > 0) { b.tdir = [tx / v, ty / v, tz / v]; b.bendLeft = P.bendLen ?? 1.5; } /* the dive develops over bendLen metres (no kink at the surface) */
+        else { b.vxw = tx; b.vyw = ty; b.vz = tz; }
       }
-      { const vh0 = Math.hypot(b.vxw, b.vyw), dive = Math.atan2(Math.max(1e-3, b.vz), vh0); b.runLen = Math.min(P.runCap ?? 30, (b.share ?? (P.run + Math.max(P.run, P.runHi)) / 2) * SAND_D / Math.max(0.05, Math.sin(dive))); /* grazing shots skim just under the surface line, capped at runCap metres */ /* each live round has its own share (78-88%); the preview uses the middle */ } const k = P.zeroG ? 1 : P.keep; b.vxw *= k; b.vyw *= k; b.vz *= k;
+      { const td = b.tdir, vh0 = td ? Math.hypot(td[0], td[1]) : Math.hypot(b.vxw, b.vyw), dive = Math.atan2(Math.max(1e-3, td ? td[2] : b.vz), vh0); b.runLen = Math.min(P.runCap ?? 30, (b.share ?? (P.run + Math.max(P.run, P.runHi)) / 2) * SAND_D / Math.max(0.05, Math.sin(dive))); /* grazing shots skim just under the surface line, capped at runCap metres */ /* each live round has its own share (78-88%); the preview uses the middle */ } const k = P.zeroG ? 1 : P.keep; b.vxw *= k; b.vyw *= k; b.vz *= k;
       if (!P.zeroG && b.th0 != null) { // steep shots punch straight down: the steeper it was fired, the more sideways speed the water takes
         const u = clamp((b.th0 * 180 / PI - P.steepFrom) / Math.max(1, 90 - P.steepFrom), 0, 1), sm = u * u * (3 - 2 * u), hr = 1 - P.steepCut * sm;
         b.vxw *= hr; b.vyw *= hr; // downward speed untouched
@@ -3364,7 +3371,7 @@ function drawScene() {
     const N0 = proj(b.wx + hx, b.wy + hy, z + hz), T0 = proj(b.wx - hx, b.wy - hy, z - hz), C = proj(b.wx, b.wy, z), kc = C[2] || 1;
     /* its size comes from dScale (owner's choice: a lot smaller toward the sand), not the camera; it still foreshortens as it tips nose-down */
     const ds = dScale(z), N = [C[0] + (N0[0] - C[0]) / kc * ds, C[1] + (N0[1] - C[1]) / kc * ds], T = [C[0] + (T0[0] - C[0]) / kc * ds, C[1] + (T0[1] - C[1]) / kc * ds];
-    const vx = N[0] - T[0], vy = N[1] - T[1], l = Math.hypot(vx, vy), a = Math.atan2(vy, vx), r = Rp * ds; /* much smaller toward the sand */
+    const vx = N[0] - T[0], vy = N[1] - T[1], l0 = Math.hypot(vx, vy), a = Math.atan2(vy, vx), rs = Rp * ds, r = Math.max(PH.minR ?? 2.4, rs), l = l0 * r / Math.max(1e-3, rs); /* much smaller toward the sand, but never below minR (ChatGPT: keep it readable) */
     const fore = clamp(Math.hypot(b.dx, b.dy), 0, 1), face = Math.sqrt(Math.max(0, 1 - fore * fore));
     const dark = mx([88, 60, 18], fm), light = mx([255, 236, 160], fm), base = mx([204, 158, 56], fm), band = mx(hexRgb(b.seat.color), fm);
     ctx.save(); ctx.globalAlpha = 1 - fog * 0.35;
@@ -3374,6 +3381,10 @@ function drawScene() {
       ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(T[0] - uy * r, T[1] + ux * r); ctx.lineTo(T[0] - ux * bl, T[1] - uy * bl); ctx.lineTo(T[0] + uy * r, T[1] - ux * r); ctx.closePath(); ctx.fill();
     }
     ctx.translate(T[0], T[1]); ctx.rotate(a);
+    if (PH.outline !== false && z > 0) { /* UNDER WATER: a dark outline and a ring in the player's colour at its back, so a small deep round still stands out from the water and sand */
+      ctx.fillStyle = 'rgba(8,16,26,.7)'; rr(-r * 0.6 - 1.3 * S, -r - 1.3 * S, l + r * 1.4 + 2.6 * S, 2 * r + 2.6 * S, r + 1.3 * S); ctx.fill();
+      ctx.strokeStyle = band; ctx.lineWidth = Math.max(1.2, r * 0.45); ell(0, 0, Math.max(0.8, r * face + 1.2 * S), r + 1.2 * S); ctx.stroke();
+    }
     const g = ctx.createLinearGradient(0, -r, 0, r); g.addColorStop(0, dark); g.addColorStop(0.28, light); g.addColorStop(0.55, base); g.addColorStop(1, dark);
     const cap = () => { ctx.fillStyle = dark; ell(0, 0, Math.max(0.3, r * face), r); ctx.fill(); ctx.strokeStyle = band; ctx.lineWidth = Math.max(0.8, r * 0.3); ell(0, 0, Math.max(0.3, r * face * 0.6), r * 0.6); ctx.stroke(); };
     const nose = () => { ctx.fillStyle = g; ell(l, 0, Math.max(0.3, r * (0.2 + fore)), r); ctx.fill(); };
@@ -3389,6 +3400,10 @@ function drawScene() {
   ctx.restore(); // end of the shaken view: seats and text stay still
   if (envTest()) drawEnvTest(); // under the gun, so the rulers never cover it
   for (const s of seats) if ((settings.seatInput[s.i] || 'auto') !== 'none' && !(envTest() && s.i !== 0)) drawSeat(s);
+  for (const b of bullets) { /* a round under water right below a turret (steep shots) would be hidden by it: show a small ring in its player's colour on top */
+    if (b.wx == null || !(b.z > 0)) continue; const pv = pivot(b.seat);
+    if (Math.hypot(b.x - pv.x, b.y - pv.y) < 70 * S * turretScale(b.seat)) { const rr3 = Math.max(3 * S, 7 * S * dScale(b.z)); ctx.save(); ctx.lineWidth = 3 * S; ctx.strokeStyle = 'rgba(8,16,26,.8)'; ell(b.x, b.y, rr3, rr3); ctx.stroke(); ctx.lineWidth = 1.6 * S; ctx.strokeStyle = b.seat.color; ell(b.x, b.y, rr3, rr3); ctx.stroke(); ctx.restore(); }
+  }
   for (const c of coins) {
     const p1 = Math.min(1, c.t / 0.35), e1 = 1 - Math.pow(1 - p1, 3);
     let x = c.x0 + c.ox * e1, y = c.y0 + c.oy * e1;
