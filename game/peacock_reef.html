@@ -382,7 +382,7 @@ const bulletAirDist = b => Math.min(W, H) * 0.6 * (0.55 - 0.5 * b.dive);
 // a round that stops (end of range, or reaching the cliffs at the edge) sinks onto the sand where it is: thud, puff, dent
 function landRound(b) {
   const x = clamp(b.x, 4 * S, W - 4 * S), y = clamp(b.y, 4 * S, H - 4 * S), fd = floorDepth(x, y);
-  if (landings.length < 80) landings.push({x, y, t0: time, a: Math.atan2(b.vy, b.vx), fd, lvl: b.lvl});
+  const vs = b.vs ?? 1; if (landings.length < 80) landings.push({x, y, t0: time, a: Math.atan2(b.vy, b.vx), fd, lvl: b.lvl, c: b.seat.color, len: (14 + b.lvl * 2) * S * vs, wd: (5 + b.lvl * 0.8) * S * vs});
   if (fd < 3) sfx('thud');
 }
 function bulletSpeedMul(b) { const ad = bulletAirDist(b); return b.dist < ad ? AIR_MUL : WATER_MUL1 + (WATER_MUL0 - WATER_MUL1) * Math.exp(-(b.dist - ad) / (Math.min(W, H) * 0.09)); } // chips: rock dust where a shot glances off a trench wall (drawing only)
@@ -2775,24 +2775,18 @@ function drawScene() {
     ctx.fillStyle = `rgba(255,230,150,${1 - k})`; for (let i = 0; i < 5; i++) { const a = pondHash(i * 3 + Math.floor(c.y) * 0.7) * TAU, d = k * 30 * S; ell(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, 1.4 * S, 1.4 * S); ctx.fill(); }
   }
   // spent rounds landing on the sand: a puff of sand, a little dent, and the round lying there before the sand covers it
-  landings = landings.filter(l => time - l.t0 < 4.4);
+  landings = landings.filter(l => time - l.t0 < 4);
   for (const l of landings) {
-    // it sinks straight down from where it stopped to the floor below: in the box that means toward the centre, shrinking
-    const sinkT = 0.4, el = time - l.t0, fk = l.fd === 3 ? FLOOR_K[2] * 0.4 : FLOOR_K[l.fd], [gx, gy] = floorAt(l.x, l.y, fk), fx = gx + cam.x, fy = gy + cam.y;
-    if (el < sinkT) {
-      const q = el / sinkT, kk = 1 + (fk - 1) * q, [sx, sy] = floorAt(l.x, l.y, kk), px2 = sx + cam.x * q, py2 = sy + cam.y * q;
-      ctx.save(); ctx.translate(px2, py2); ctx.rotate(l.a + q * 2); ctx.globalAlpha = 1 - q * (l.fd === 3 ? 1 : 0.4);
-      ctx.fillStyle = '#c9a03a'; rr(-4 * S * kk, -1.6 * S * kk, 8 * S * kk, 3.2 * S * kk, 1.6 * S * kk); ctx.fill(); ctx.restore();
-      continue;
-    }
+    // it hits the sand right where it is and stops dead: no drift, no float
+    const sinkT = 0, el = time - l.t0, fx = l.x, fy = l.y;
     if (l.fd === 3) continue; // fell into the trench: gone into the dark
-    const k = (el - sinkT) / 4, dim = [1, 0.7, 0.45][l.fd], pk = clamp((el - sinkT) / 0.7, 0, 1), z = fk;
+    const k = (el - sinkT) / 4, dim = [1, 0.7, 0.45][l.fd], pk = clamp((el - sinkT) / 0.7, 0, 1), z = 1;
     if (pk < 1) { ctx.strokeStyle = `rgba(255,240,205,${0.6 * (1 - pk) * dim})`; ctx.lineWidth = 2.2 * S * (1 - pk) * z; ell(fx, fy, (5 + pk * 30) * S * z, (4 + pk * 26) * S * z); ctx.stroke(); }
     if (pk < 1) { ctx.fillStyle = `rgba(225,205,160,${0.45 * (1 - pk) * dim})`; for (let i = 0; i < 7; i++) { const a2 = i / 7 * TAU + pondHash(i + Math.floor(l.x)) * 0.8, d = pk * 16 * S * z, r2 = (4 + pk * 9) * S * z; ell(fx + Math.cos(a2) * d, fy + Math.sin(a2) * d, r2, r2 * 0.8); ctx.fill(); } }
     ctx.fillStyle = `rgba(30,40,35,${0.35 * (1 - k) * dim})`; ell(fx, fy, 7 * S * z, 5 * S * z); ctx.fill();
     ctx.fillStyle = `rgba(250,240,210,${0.35 * (1 - k) * dim})`; ell(fx - 1.5 * S * z, fy - 1.5 * S * z, 6 * S * z, 4 * S * z); ctx.fill();
-    ctx.save(); ctx.translate(fx, fy); ctx.rotate(l.a + 0.8); ctx.globalAlpha = (1 - k) * dim;
-    ctx.fillStyle = '#c9a03a'; rr(-4 * S * z, -1.6 * S * z, 8 * S * z, 3.2 * S * z, 1.6 * S * z); ctx.fill(); ctx.fillStyle = '#7a5a1a'; rr(-4 * S * z, -1.6 * S * z, 2.4 * S * z, 3.2 * S * z, 1 * S * z); ctx.fill();
+    ctx.save(); ctx.translate(fx, fy); ctx.rotate(l.a); ctx.globalAlpha = (1 - k) * dim; // lies the way it was travelling
+    const ln = l.len || 8 * S, wd2 = l.wd || 3.2 * S; ctx.fillStyle = l.c || '#c9a03a'; rr(-ln / 2, -wd2 / 2, ln, wd2, wd2 / 2); ctx.fill(); ctx.fillStyle = 'rgba(0,0,0,.35)'; rr(-ln / 2, 0, ln, wd2 / 2, wd2 / 4); ctx.fill(); // the same round, glow gone
     ctx.restore();
   }
   // bubbles the rounds left behind: they stay where they were made and rise toward us, growing and fading
