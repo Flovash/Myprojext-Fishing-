@@ -497,11 +497,41 @@ function tone(freq, dur, type = 'sine', vol = 0.1, slide = 0, delay = 0) {
   g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.02);
 }
-function sfx(name) {
+// a real-sounding machine-gun shot: the supersonic crack, the muzzle blast thump, the bolt's metal clack and a short
+// room tail, panned toward the seat that fired. Its own noise (seeded, never Math.random) and a counter for variety.
+let gunNoise = null, gunN = 0;
+function gunshot(pan) {
+  if (!actx || !settings.sound) return;
+  if (!gunNoise) { const r = pondRng(4471), n = Math.floor(actx.sampleRate * 0.6); gunNoise = actx.createBuffer(1, n, actx.sampleRate); const d = gunNoise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = r() * 2 - 1; }
+  const t = actx.currentTime, v = 1 + ((gunN++ * 7) % 5 - 2) * 0.04; // each shot a hair different
+  const bus = actx.createGain(); bus.gain.value = 0.9;
+  if (actx.createStereoPanner) { const pn = actx.createStereoPanner(); pn.pan.value = clamp(pan || 0, -0.8, 0.8); bus.connect(pn); pn.connect(master); } else bus.connect(master);
+  const burst = (dur, vol, type, freq, q, off) => {
+    const src = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+    src.buffer = gunNoise; f.type = type; f.frequency.value = freq * v; f.Q.value = q;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(bus); src.start(t, off); src.stop(t + dur + 0.02);
+  };
+  burst(0.035, 0.32, 'highpass', 2400, 0.7, (gunN % 9) * 0.05);      // crack
+  burst(0.12, 0.26, 'bandpass', 900, 0.9, (gunN % 7) * 0.06 + 0.01); // blast body
+  burst(0.32, 0.07, 'lowpass', 600, 0.5, (gunN % 5) * 0.08 + 0.02);  // tail rolling off the water
+  // muzzle thump: a fast falling sine, pushed through a soft clipper so it punches
+  const o = actx.createOscillator(), ws = actx.createWaveShaper(), g = actx.createGain(), c = new Float32Array(256);
+  for (let i = 0; i < 256; i++) { const x = i / 127.5 - 1; c[i] = Math.tanh(x * 3); }
+  ws.curve = c; o.type = 'sine'; o.frequency.setValueAtTime(170 * v, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.09);
+  g.gain.setValueAtTime(0.32, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+  o.connect(ws); ws.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.15);
+  // bolt: a little metallic clack just after the blast
+  const m = actx.createOscillator(), mg = actx.createGain(), mf = actx.createBiquadFilter();
+  m.type = 'square'; m.frequency.value = 2900 * v; mf.type = 'bandpass'; mf.frequency.value = 3200; mf.Q.value = 6;
+  mg.gain.setValueAtTime(0.0001, t + 0.03); mg.gain.exponentialRampToValueAtTime(0.05, t + 0.032); mg.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+  m.connect(mf); mf.connect(mg); mg.connect(bus); m.start(t + 0.03); m.stop(t + 0.06);
+}
+function sfx(name, pan) {
   const now = performance.now(), gap = {shoot: 45, hit: 40, catch: 60, coin: 50, bet: 40}[name] || 0;
   if (lastSound[name] && now - lastSound[name] < gap) return;
   lastSound[name] = now;
-  if (name === 'shoot') tone(720, 0.07, 'square', 0.035, 360);
+  if (name === 'shoot') gunshot(pan);
   else if (name === 'hit') tone(260, 0.05, 'triangle', 0.05, 180);
   else if (name === 'catch') [660, 880, 1320].forEach((f, i) => tone(f, 0.12, 'triangle', 0.07, 0, i * 0.05));
   else if (name === 'coin') tone(1560, 0.06, 'sine', 0.04, 2000);
@@ -836,7 +866,7 @@ function shoot(s) {
   const a = s.normal + s.off, p = pivot(s), bl = (40 + lvl * 4) * S, sp = 760 * S;
   bullets.push({x: p.x + Math.cos(a) * bl, y: p.y + Math.sin(a) * bl, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, seat: s, bet, bounces: settings.bounce ? 3 : 0, life: 4, lvl});
   s.cool = 1 / settings.fire; s.recoil = 1; s.lastShot = time;
-  sfx('shoot');
+  sfx('shoot', (p.x / W) * 2 - 1);
 }
 function addCredits(s, n) {
   if (!s || !(n > 0)) return;
