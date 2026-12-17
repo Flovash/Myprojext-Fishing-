@@ -2894,8 +2894,16 @@ function drawEnvTest() {
     ctx.fillStyle = g; wallPath(); ctx.fill('evenodd');
     ctx.save(); wallPath(); ctx.clip('evenodd'); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1 * S;
     const kf2 = FLOOR_K[0], step = 24 * S; // grout running down the walls, from the edge to the floor, every tile
-    for (let x = 0; x <= W; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(W / 2 + (x - W / 2) * kf2, H / 2 - H / 2 * kf2); ctx.moveTo(x, H); ctx.lineTo(W / 2 + (x - W / 2) * kf2, H / 2 + H / 2 * kf2); ctx.stroke(); }
-    for (let y = 0; y <= H; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W / 2 - W / 2 * kf2, H / 2 + (y - H / 2) * kf2); ctx.moveTo(W, y); ctx.lineTo(W / 2 + W / 2 * kf2, H / 2 + (y - H / 2) * kf2); ctx.stroke(); }
+    // looking straight down: the grout runs straight in from each edge, at right angles to it (no slant to the centre);
+    // each wall is its own trapezoid, so the lines stop at the corner seams
+    const fx0 = W / 2 * (1 - kf2), fy0 = H / 2 * (1 - kf2), fx1 = W - fx0, fy1 = H - fy0;
+    const wallClip = pts => { ctx.save(); ctx.beginPath(); pts.forEach(([x, y], n) => n ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.clip(); };
+    wallClip([[0, 0], [W, 0], [fx1, fy0], [fx0, fy0]]); for (let x = 0; x <= W; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, fy0); ctx.stroke(); } ctx.restore();
+    wallClip([[0, H], [W, H], [fx1, fy1], [fx0, fy1]]); for (let x = 0; x <= W; x += step) { ctx.beginPath(); ctx.moveTo(x, H); ctx.lineTo(x, fy1); ctx.stroke(); } ctx.restore();
+    wallClip([[0, 0], [0, H], [fx0, fy1], [fx0, fy0]]); for (let y = 0; y <= H; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(fx0, y); ctx.stroke(); } ctx.restore();
+    wallClip([[W, 0], [W, H], [fx1, fy1], [fx1, fy0]]); for (let y = 0; y <= H; y += step) { ctx.beginPath(); ctx.moveTo(W, y); ctx.lineTo(fx1, y); ctx.stroke(); } ctx.restore();
+    ctx.strokeStyle = 'rgba(10,40,90,.35)'; ctx.lineWidth = 1.5 * S; for (const [x, y, x2, y2] of [[0, 0, fx0, fy0], [W, 0, fx1, fy0], [0, H, fx0, fy1], [W, H, fx1, fy1]]) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.stroke(); } // corner seams
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1 * S;
     for (let z = SAND_D / 16; z < SAND_D; z += SAND_D / 16) { const k = 1 + (kf2 - 1) * z / SAND_D, x0 = W / 2 * (1 - k), y0 = H / 2 * (1 - k); ctx.strokeRect(x0, y0, W - 2 * x0, H - 2 * y0); }
     ctx.restore();
     // the coping: a white stone edge round the top of the pool
