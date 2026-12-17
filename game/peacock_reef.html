@@ -3042,9 +3042,8 @@ function drawScene() {
   const sh = Math.max(0, shakeUntil - time); ctx.save();
   if (sh > 0) ctx.translate(Math.sin(time * 87) * sh * 22 * S, Math.cos(time * 71) * sh * 18 * S);
   const bed = envTest() && envEnsure() ? envCache.bed : bgBed; // test mode: the sand with its measuring marks baked in
-  if (envTest() && (phys().ortho || !phys().walls)) { // no walls (or straight down): open sand under the whole view, no box
-    const {bx, by} = envWallGeom(); ctx.drawImage(bed, (m + bx) * DPR, (m + by) * DPR, (W - 2 * bx) * DPR, (H - 2 * by) * DPR, 0, 0, W, H);
-  } else ctx.drawImage(bed, px(-m + cam.x), px(-m + cam.y), bgBed.width / DPR, bgBed.height / DPR);
+  if (envTest() && (phys().ortho || !phys().walls)) drawSand(); // no walls (or straight down): open sand under the whole view, no box
+  else ctx.drawImage(bed, px(-m + cam.x), px(-m + cam.y), bgBed.width / DPR, bgBed.height / DPR);
   const bare = envTest(); // test mode: only the sea floor, the guns and the rounds
   deepCam = bare ? cam : {x: 0, y: 0};
   if (bare) drawCaustics(); // light on the sand
@@ -3274,7 +3273,33 @@ function drawEnvWalls() {
 }
 // The water surface (0 m) is one sheet across the whole pool opening, rim to rim, over the walls as well as the
 // floor: a faint moving sheen you see everything through, and a bright waterline where it meets the walls.
-let surfTile = null, causticTile = null;
+let surfTile = null, causticTile = null, sandCv = null;
+// THE SAND for open water: a crisp, real-looking sea floor built once per screen size and depth - warm sand with
+// light and dark blotches, fine grains, ripple marks (a lit crest and a shaded trough, like sand shaped by the
+// current), a few shells and pebbles. The deeper the floor, the finer it looks; a light turquoise wash for the water.
+function drawSand() {
+  const kf = FLOOR_K[0], key = [W, H, DPR, SAND_D, CAM_H, poolIdx].join('|');
+  if (!sandCv || sandCv.key !== key) {
+    const c = sandCv && sandCv.width === Math.round(W * DPR) && sandCv.height === Math.round(H * DPR) ? sandCv : document.createElement('canvas');
+    c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); const g = c.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    let seed = 7; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647, rr = (a, b) => a + (b - a) * R(), sz = kf * S * 1.4;
+    g.fillStyle = poolIdx ? '#dcc79a' : '#e4d2a6'; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 70; i++) { const x = rr(0, W), y = rr(0, H), r = rr(60, 200) * sz, gr = g.createRadialGradient(x, y, 0, x, y, r); const lite = R() < 0.5; gr.addColorStop(0, lite ? 'rgba(245,232,200,.45)' : 'rgba(190,165,115,.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+    const sp = 26 * sz, tilt = 0.18; // ripple marks
+    for (let y0 = -H * 0.3; y0 < H * 1.3; y0 += sp * rr(0.85, 1.15)) {
+      const ph = rr(0, 6.3), a1 = rr(2, 5) * sz, f1 = rr(0.008, 0.014) / sz, ph2 = rr(0, 6.3), pts = [];
+      for (let x = -20; x <= W + 20; x += 8) pts.push([x, y0 + x * tilt + Math.sin(x * f1 + ph) * a1 * 2 + Math.sin(x * f1 * 2.7 + ph2) * a1]);
+      const line = (dy, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y + dy) : g.moveTo(x, y + dy)); g.stroke(); };
+      line(sp * 0.25, 'rgba(140,110,65,.16)', 5 * sz); line(0, 'rgba(255,248,226,.26)', 3 * sz);
+    }
+    const n = Math.round(W * H / 40 * DPR); // grains
+    for (let i = 0; i < n; i++) { g.fillStyle = R() < 0.5 ? 'rgba(255,250,235,.55)' : (R() < 0.7 ? 'rgba(120,95,55,.35)' : 'rgba(80,70,60,.4)'); const d = rr(0.5, 1.3) * sz; g.fillRect(rr(0, W), rr(0, H), d, d); }
+    for (let i = 0; i < 40; i++) { const x = rr(0, W), y = rr(0, H), r = rr(2, 5) * sz; g.fillStyle = R() < 0.5 ? '#f3ece0' : '#9d907f'; g.beginPath(); g.ellipse(x, y, r, r * rr(0.6, 0.9), rr(0, 3), 0, TAU); g.fill(); g.fillStyle = 'rgba(70,55,35,.25)'; g.beginPath(); g.ellipse(x + r * 0.4, y + r * 0.4, r, r * 0.7, 0, 0, TAU); g.fill(); } // shells and pebbles
+    g.fillStyle = `rgba(40,150,170,${0.03 + 0.06 * waterFog(SAND_D) / waterFog(20)})`; g.fillRect(0, 0, W, H); // the water's light turquoise cast
+    c.key = key; sandCv = c;
+  }
+  ctx.drawImage(sandCv, 0, 0, W, H);
+}
 // CAUSTICS: the dancing net of sunlight the waves focus onto the sand - in clear water the clearest sign that the
 // bottom is far down under moving water. Built once (a seamless cell pattern), then drifted slowly.
 function drawCaustics() {
@@ -3295,7 +3320,7 @@ function drawCaustics() {
   const cx2 = causticTile.cx, p = causticTile.p2, sc = (1.9 * S * FLOOR_K[0] + 0.15 * Math.sin(time * 0.7) * S) / Q; // smaller when the sand is deeper
   p.setTransform(new DOMMatrix([sc, 0.06 * Math.sin(time * 0.5) / Q, -0.06 * Math.sin(time * 0.6) / Q, sc * 1.1, time * 6 * S / Q, time * 3.5 * S / Q]));
   if (!(time - (causticTile.t || -1) < 0.05)) { causticTile.t = time; cx2.clearRect(0, 0, cw, ch); cx2.fillStyle = p; cx2.fillRect(0, 0, cw, ch); } // refreshed 20 times a second (slow light)
-  ctx.save(); ctx.globalAlpha = 0.35; ctx.imageSmoothingEnabled = true; ctx.drawImage(causticTile.cv, 0, 0, W, H); ctx.restore();
+  ctx.save(); ctx.globalAlpha = 0.22; ctx.imageSmoothingEnabled = true; ctx.drawImage(causticTile.cv, 0, 0, W, H); ctx.restore();
 }
 function drawWaterSurface() {
   if (!surfTile) {
@@ -3303,7 +3328,7 @@ function drawWaterSurface() {
     g.fillStyle = 'rgba(170,215,230,.03)'; g.fillRect(0, 0, T, T); g.lineCap = 'round'; // the sheet itself, baked in
     for (let i = 0; i < 26; i++) {
       const x0 = pondHash(i * 3.1) * T, y0 = pondHash(i * 5.7 + 1) * T, len = 30 + pondHash(i * 7.3) * 50, lite = i % 3 !== 0;
-      g.strokeStyle = lite ? 'rgba(235,250,255,.10)' : 'rgba(0,35,55,.05)'; g.lineWidth = lite ? 1.4 : 1.8; // clear water: a faint surface
+      g.strokeStyle = lite ? 'rgba(235,250,255,.06)' : 'rgba(0,35,55,.03)'; g.lineWidth = lite ? 1.4 : 1.8; // clear water: a faint surface
       for (const ox of [-T, 0, T]) for (const oy of [-T, 0, T]) { g.beginPath(); for (let t = 0; t <= 1.001; t += 0.1) { const x = x0 + ox + t * len, y = y0 + oy + Math.sin(t * PI * 2) * 3; t ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
     }
     surfTile.pat = ctx.createPattern(surfTile, 'repeat');
