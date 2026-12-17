@@ -389,7 +389,7 @@ const AIR_MUL = 1.3, WATER_MUL0 = 0.8, WATER_MUL1 = 0.55;
 // two pools to compare (press V in test mode): a 5 m pond seen from 14 m up, or 20 m of water seen from 56 m up
 // (a drone's view). Both give the same pond shape on screen; the deep one shows its depth by colour and steeper shots.
 const POOLS = [{name: '5 m pond', cam: 14, depth: 5, sand: ['#bcc9a4', '#a3b592']}, {name: '20 m deep', cam: 30, depth: 20, sand: ['#c9d8bd', '#a9c2ab']}];
-let CAM_H = 14, SAND_D = 5; const TLV_H = [1.5, 2.5, 3.5, 5]; // turret heights above the water, levels 1-4 (a standing player's gun is about 1.5 m up)
+let CAM_H = 14, SAND_D = 5; const TLV_H = [2.5, 5]; // turret heights above the water: two levels, low (2.5 m) and high tower (5 m)
 // how far toward the floor something at depth z sits, 0 at the surface .. 1 on the sand, in the same camera math;
 // the camera's slow drift moves each depth by this much of the floor's movement (parallax: deeper moves more)
 // how much the water has swallowed the light from something z metres down (real water: about 1 - e^(-z/12));
@@ -397,11 +397,11 @@ let CAM_H = 14, SAND_D = 5; const TLV_H = [1.5, 2.5, 3.5, 5]; // turret heights 
 const waterFog = z => 1 - Math.exp(-Math.max(0, z) / 45); // clear water: things deep down stay visible
 const zFrac = z => (1 - CAM_H / (CAM_H + Math.max(0, z) / 1.33)) / (1 - CAM_H / (CAM_H + SAND_D / 1.33));
 let deepCam = {x: 0, y: 0}; // the floor's drift this frame, used for the test-mode walls, rounds and shadows
-const TLV_NAME = ['1 · low', '2', '3', '4 · tower'], TLV_DIVE = [0.3, 0.45, 0.6, 0.75], TLV_RANGE = [1400, 1400, 1400, 1400];
+const TLV_NAME = ['1 · low', '2 · high'], TLV_DIVE = [0.45, 0.75], TLV_RANGE = [1400, 1400];
 const envTest = () => !!settings.envTest || /[?&]test\b/.test(location.search); // empty sea for building the scene
-const TURRET_SCALE = [1.2, 1.4, 1.6, 1.85]; // drawn size per level: the higher it stands, the closer to us, the bigger
+const TURRET_SCALE = [1.4, 1.85]; // drawn size per level: the higher it stands, the closer to us, the bigger
 const turretScale = s => TURRET_SCALE[turretLevel(s)];
-const turretLevel = s => s.tlv ?? (s.isBot ? 0 : 1);
+const turretLevel = s => Math.min(s.tlv ?? 0, TLV_H.length - 1); // two levels; everyone starts low
 const bulletAirDist = b => b.airD ?? Math.min(W, H) * 0.6 * (0.55 - 0.5 * b.dive);
 // THE GUN ANGLE (degrees below flat), separate from the turret height. Straight math, like a real shot:
 //   hits the water  h / tan(angle) metres out;   lands on the sand  (h + SAND_D) / tan(angle) metres out.
@@ -554,7 +554,7 @@ function drawTargets() {
     if (age >= 0.6 && age < 99 && t.hitT > 0) { if (tMode() === 'random') Object.assign(t, randomTarget(t.i)); t.hitT = -9; continue; } // back (random: somewhere new)
     const q = proj(t.wx, t.wy, t.z), R = t.r * PM * dScale(t.z), f = waterFog(t.z), pop = age < 0.6 ? age / 0.6 : 0;
     { // its shadow on the sand (the same light as the rounds): a depth cue
-      const hgt = clamp((SAND_D - t.z) / (SAND_D + TLV_H[3]), 0, 1), kf = dScale(SAND_D), fp = proj(t.wx, t.wy, SAND_D), so = hgt * 70 * S;
+      const hgt = clamp((SAND_D - t.z) / (SAND_D + TLV_H[TLV_H.length - 1]), 0, 1), kf = dScale(SAND_D), fp = proj(t.wx, t.wy, SAND_D), so = hgt * 70 * S;
       ctx.fillStyle = `rgba(30,25,15,${0.3 * Math.pow(1 - hgt, 2)})`; ell(fp[0] + so * 0.7 * kf, fp[1] + so * kf, t.r * PM * kf * (1 + hgt), t.r * PM * kf * (1 + hgt)); ctx.fill();
     }
     ctx.save(); ctx.globalAlpha = (1 - f * 0.55) * (1 - pop);
@@ -2362,7 +2362,7 @@ function update(dt) {
     if (s.isBot) { const b = {rot: 0, fire: false}; botControl(s, dt, b); inp.rot = b.rot; inp.fire = b.fire && !envTest(); inp.aim = null; inp.up = inp.down = inp.lock = inp.tilt = inp.angUp = inp.angDn = false; inp.pointerFire = false; }
     const edge = k => inp[k] && !s.prev[k];
     // turret height: low (wide) -> mid -> high (straight down) -> low
-    if (s.mode === 'gun' && edge('tilt')) { s.tlv = (turretLevel(s) + 1) % 4; s.msg = {text: 'Turret ' + TLV_NAME[s.tlv], t: 0}; sfx('bet'); }
+    if (s.mode === 'gun' && edge('tilt')) { s.tlv = (turretLevel(s) + 1) % TLV_H.length; s.msg = {text: 'Turret ' + TLV_NAME[s.tlv], t: 0}; sfx('bet'); }
     s.prev.tilt = inp.tilt;
     { const tgt = gunAng(s); if (s.angVis == null) s.angVis = tgt; const before = s.angVis; s.angVis += (tgt - s.angVis) * Math.min(1, dt * 9); if (Math.floor(before / 3) !== Math.floor(s.angVis / 3) && Math.abs(tgt - s.angVis) > 0.3) sfx('bet'); }
     if (s.mode === 'gun' && (inp.angUp || inp.angDn)) { // hold to swing the gun steeper (X) or flatter and further (C)
@@ -2902,11 +2902,11 @@ function drawSeat(s) {
   ctx.fillStyle = bg2; ell(0, -P, 18 * S, 18 * S); ctx.fill(); ctx.strokeStyle = s.color; ctx.lineWidth = 2.5 * S; ctx.stroke();
   ctx.fillStyle = 'rgba(220,228,240,.6)'; for (let k = 0; k < 10; k++) { const a = k * TAU / 10; ell(Math.cos(a) * 14.5 * S, -P + Math.sin(a) * 14.5 * S, 1.1 * S, 1.1 * S); ctx.fill(); }
   // turret height: three bars beside the ring, lit up to the level
-  if (s.mode === 'gun') { const tl = turretLevel(s); for (let i = 0; i < 4; i++) { ctx.fillStyle = i <= tl ? s.color : 'rgba(255,255,255,.18)'; rr(-(21 * TURRET_SCALE[tl] + 12) * S, -P + 8 * S - i * 7 * S, 6 * S, 5 * S, 1.5 * S); ctx.fill(); } }
+  if (s.mode === 'gun') { const tl = turretLevel(s); for (let i = 0; i < TLV_H.length; i++) { ctx.fillStyle = i <= tl ? s.color : 'rgba(255,255,255,.18)'; rr(-(21 * TURRET_SCALE[tl] + 12) * S, -P + 8 * S - i * 7 * S, 6 * S, 5 * S, 1.5 * S); ctx.fill(); } }
   ctx.save(); ctx.translate(0, -P); ctx.rotate(s.off);
   if (s.mode === 'gun') {
     // a tall turret on a mast: the higher it stands, the bigger it looks and the further its shadow falls on the water
-    const tl = turretLevel(s), k = TURRET_SCALE[tl], hgt = 0.6 + tl * 0.7;
+    const tl = turretLevel(s), k = TURRET_SCALE[tl], hgt = 0.6 + [0.7, 2.1][tl]; // column height: low as the old level 2, high as the old tower
     ctx.restore(); ctx.save(); ctx.translate(0, -P);
     // shadow of mast and gun far below on the water
     ctx.save(); ctx.translate(16 * S * hgt, 26 * S * hgt); ctx.fillStyle = `rgba(0,4,14,${0.22 + tl * 0.05})`;
@@ -3266,7 +3266,7 @@ function drawScene() {
     const PH = phys(), PM = PXM, z = b.z, k = b.vs ?? projK(z), Lp = (15 + b.lvl * 2) * S * PH.size, Rp = (3.4 + b.lvl * 0.45) * S * PH.size;
     const fog = z > 0 ? waterFog(z) : 0, mx = (c, f2) => `rgb(${c.map((v, i) => Math.round(v + (WATER_RGB[i] - v) * f2)).join(',')})`, fm = fog * 0.8;
     { // its shadow on the sand far below: through 20 m of water it only shows once the round is close to the sand
-      const hgt = clamp((SAND_D - z) / (SAND_D + TLV_H[3]), 0, 1), so = hgt * 70 * S, sz = 1 + hgt * 0.8, kf = dScale(SAND_D), fp = proj(b.wx, b.wy, SAND_D); /* shadow at sand size: as the round comes down it shrinks onto its shadow */
+      const hgt = clamp((SAND_D - z) / (SAND_D + TLV_H[TLV_H.length - 1]), 0, 1), so = hgt * 70 * S, sz = 1 + hgt * 0.8, kf = dScale(SAND_D), fp = proj(b.wx, b.wy, SAND_D); /* shadow at sand size: as the round comes down it shrinks onto its shadow */
       const sl = Lp * 0.6 * sz * kf * Math.max(0.35, Math.hypot(b.dx, b.dy)), sw = Rp * 1.3 * sz * kf;
       ctx.save(); ctx.translate(fp[0] + so * 0.7 * kf, fp[1] + so * kf); ctx.rotate(Math.atan2(b.dy, b.dx)); const sa = 0.08 + 0.42 * Math.pow(1 - hgt, 2); /* faint and soft when far above the sand, dark and sharp near it */ if (sa < 0.03) { ctx.restore(); } else { ctx.fillStyle = `rgba(40,30,15,${sa})`;
       rr(-sl / 2, -sw / 2, sl, sw, sw / 2); ctx.fill(); ctx.restore(); }
@@ -3600,7 +3600,7 @@ function drawEnvTestBody() {
   const lines = drawEnvTestBody.pc.lines;
   ctx.setLineDash([6 * S, 6 * S]); ctx.lineWidth = 2 * S;
   if (phys().guides) { // SIDE VIEW (engineering): distance out from the turret across, height/depth down; the same physics
-    const bw = 360 * S, ch = 150 * S, bh = ch + 46 * S, x0 = W - bw - 70 * S, y0 = H - bh - 52 * S, maxD = Math.max(4, cornerM(s)), top = TLV_H[3] + 1, tot = top + SAND_D;
+    const bw = 360 * S, ch = 150 * S, bh = ch + 46 * S, x0 = W - bw - 70 * S, y0 = H - bh - 52 * S, maxD = Math.max(4, cornerM(s)), top = TLV_H[TLV_H.length - 1] + 1, tot = top + SAND_D;
     const X = d => x0 + 10 * S + (d / maxD) * (bw - 20 * S), Y = z => y0 + 16 * S + ((z + top) / tot) * (ch - 26 * S);
     ctx.save(); ctx.fillStyle = 'rgba(8,16,28,.82)'; ctx.fillRect(x0, y0, bw, bh); ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 1; ctx.strokeRect(x0, y0, bw, bh);
     ctx.fillStyle = 'rgba(40,110,150,.45)'; ctx.fillRect(X(0), Y(0), X(maxD) - X(0), Y(SAND_D) - Y(0));
