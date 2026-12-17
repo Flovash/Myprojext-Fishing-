@@ -437,7 +437,7 @@ const V_AIR = 12.3, TAU_W = 0.28, SINK_V = 5;
 // wall rebound, round size and bubble density. Drawing and feel only.
 // air: muzzle speed (m/s); keep: share of speed kept going into the water; drag: seconds for the water to take ~63% of
 // its speed; sink: settling speed after it hits something; zeroG: no gravity and no drag (pure geometry check)
-const PHYS_DEF = {steepFrom: 60, steepCut: 0.85, air: 30, keep: 0.8, drag: 2, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true};
+const PHYS_DEF = {steepFrom: 60, steepCut: 0.85, air: 30, keep: 0.8, drag: 2, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: false};
 let PHC = null; const phys = () => PHC || (PHC = Object.assign({}, PHYS_DEF, settings.phys || {}));
 let bubs = []; // bubbles: world particles rising to the surface
 // PRACTICE TARGETS (test mode): five bullseyes hanging in the water at different depths and distances. A round that
@@ -1070,6 +1070,10 @@ addEventListener('keydown', e => {
   if (!running && e.code === 'Enter') { startGame(); return; }
   const dg = running && /^(?:Digit|Numpad)(\d)$/.exec(e.code);
   if (dg && !e.repeat) { addCredits(seats[dg[1] === '0' ? 9 : dg[1] - 1], settings.addAmount || 1000); return; }
+  if (running && e.code === 'KeyB' && !e.repeat && envTest()) { // test mode: B switches the camera (walls and sand in perspective / straight down)
+    settings.phys = Object.assign({}, settings.phys, {ortho: !phys().ortho}); PHC = null; save(); envCache.key = ''; { const pp = document.getElementById('physPanel'); if (pp) pp.remove(); }
+    if (seats[0]) seats[0].msg = {text: phys().ortho ? 'Camera: straight down (no walls; left/right mirror exactly)' : 'Camera: perspective (walls and sand floor)', t: 0}; return;
+  }
   if (running && e.code === 'KeyV' && !e.repeat && envTest()) { // test mode: switch between the 5 m pond and 20 m deep water
     setPool(1 - poolIdx); settings.pool = poolIdx; save(); drawBackground(); envCache.key = ''; { const pp = document.getElementById('physPanel'); if (pp) pp.remove(); } // the panel shows this pool's sizes
     if (seats[0]) seats[0].msg = {text: 'Pool: ' + POOLS[poolIdx].name, t: 0}; return;
@@ -3454,7 +3458,7 @@ function drawEnvTestBody() {
   if (phys().guides) lines.forEach((ln, j) => { ctx.strokeStyle = j ? s.color : 'rgba(255,255,255,.8)'; ctx.beginPath(); ln.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); });
   ctx.setLineDash([]);
   ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(14,24,38,.85)'; ctx.fillRect(W / 2 - 330 * S, 36 * S, 660 * S, 20 * S); ctx.fillStyle = '#fff';
-  ctx.fillText(`${SAND_D} m ${poolIdx ? 'deep' : 'pond'} · turret ${TLV_NAME[tl]} (${TLV_H[tl]} m up) · gun ${Math.round(av)}° down · ${sg.out ? 'flies out over the far side' : `splash at ${sg.water.toFixed(1)} m · then ${sg.under.toFixed(1)} m under water · lands at ${sg.land.toFixed(1)} m`}  ·  Space fire · arrows aim (← → turn, ↑ further, ↓ steeper) · Z turret · V pool`, W / 2, 46 * S);
+  ctx.fillText(`${SAND_D} m ${poolIdx ? 'deep' : 'pond'} · turret ${TLV_NAME[tl]} (${TLV_H[tl]} m up) · gun ${Math.round(av)}° down · ${sg.out ? 'flies out over the far side' : `splash at ${sg.water.toFixed(1)} m · then ${sg.under.toFixed(1)} m under water · lands at ${sg.land.toFixed(1)} m`}  ·  Space fire · arrows aim (← → turn, ↑ further, ↓ steeper) · Z turret · V pool · B camera`, W / 2, 46 * S);
   { const t = `Targets: ${tScore.hits} hits from ${tScore.shots} shots${tScore.shots ? ` (${Math.round(tScore.hits / tScore.shots * 100)}%)` : ''}${tScore.last ? '  ·  ' + tScore.last : ''}`; ctx.fillStyle = 'rgba(14,24,38,.85)'; ctx.fillRect(W / 2 - 200 * S, 60 * S, 400 * S, 20 * S); ctx.fillStyle = '#ffd86a'; ctx.fillText(t, W / 2, 70 * S); }
   }
   ctx.restore();
