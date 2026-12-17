@@ -287,7 +287,7 @@ const DIFF = {easy: 1.02, normal: 1.0, hard: 0.97};
 const TARGET = {easy: 0.995, normal: 0.975, hard: 0.945};
 
 // ================= SETTINGS =================
-const DEFAULTS = {players: 6, addAmount: 1000, diff: 'normal', density: 'normal', speed: 'normal', boss: 1, fire: 6, volume: 0.6, sound: true, music: true, bounce: false, panel: false, envTest: false, dive: 0.5, seatInput: Array(10).fill('auto'), rev: 3};
+const DEFAULTS = {players: 6, addAmount: 1000, diff: 'normal', density: 'normal', speed: 'normal', boss: 1, fire: 6, volume: 0.6, sound: true, music: true, bounce: false, panel: false, envTest: true, dive: 0.5, seatInput: Array(10).fill('auto'), rev: 4};
 let settings = structuredClone(DEFAULTS);
 try {
   // the trench game keeps its own settings, so the saved Japanese versions (which use peacockreef.v2) are never changed;
@@ -298,6 +298,8 @@ try {
     if (!(saved.rev >= 2)) { if (saved.fire === 1.5) saved.fire = DEFAULTS.fire; saved.rev = 2; }
     // rev 3 (trench game): rounds no longer bounce off the walls by default, they sink to the sand; move saved settings once
     if (!(saved.rev >= 3)) { saved.bounce = false; saved.rev = 3; }
+    // rev 4: the owner is sizing the guns and rounds, so start in the bare test mode (untick it in Settings for fish)
+    if (!(saved.rev >= 4)) { saved.envTest = true; saved.rev = 4; }
     settings = Object.assign(settings, saved);
   }
 } catch (e) {}
@@ -373,6 +375,8 @@ const AIR_MUL = 1.3, WATER_MUL0 = 0.8, WATER_MUL1 = 0.55;
 // straight down, sink deep and land close). Each round keeps the angle and range of the turret it was fired from.
 const TLV_NAME = ['Low · wide', 'Mid', 'High · straight down'], TLV_DIVE = [0.08, 0.5, 0.95], TLV_RANGE = [3040, 1400, 560];
 const envTest = () => !!settings.envTest || /[?&]test\b/.test(location.search); // empty sea for building the scene
+const TURRET_SCALE = [1.2, 1.45, 1.75]; // drawn size per level: the higher it stands, the closer to us, the bigger
+const turretScale = s => TURRET_SCALE[turretLevel(s)];
 const turretLevel = s => s.tlv ?? (s.isBot ? 0 : 1);
 const bulletAirDist = b => Math.min(W, H) * 0.6 * (0.55 - 0.5 * b.dive);
 // a round that stops (end of range, or reaching the cliffs at the edge) sinks onto the sand where it is: thud, puff, dent
@@ -931,7 +935,7 @@ function shoot(s) {
   const bet = free ? 0 : Math.min(s.bet, s.points);
   s.points -= bet; if (!free) bookWager('gun', bet);
   const lvl = Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet))));
-  const a = s.normal + s.off, p = pivot(s), bl = (40 + lvl * 4) * S * (1 + turretLevel(s) * 0.14), sp = 760 * S; // a raised turret is drawn bigger: the muzzle moves out with it
+  const a = s.normal + s.off, p = pivot(s), bl = (40 + lvl * 4) * S * turretScale(s), sp = 760 * S; // a raised turret is drawn bigger: the muzzle moves out with it
   bullets.push({x: p.x + Math.cos(a) * bl, y: p.y + Math.sin(a) * bl, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, seat: s, bet, bounces: settings.bounce ? 3 : 0, life: 4, lvl, dist: 0, age: 0, dive: TLV_DIVE[turretLevel(s)], range: TLV_RANGE[turretLevel(s)] * S, sx: p.x + Math.cos(a) * bl, sy: p.y + Math.sin(a) * bl});
   s.cool = 1 / settings.fire; s.recoil = 1; s.lastShot = time;
   sfx('shoot', (p.x / W) * 2 - 1);
@@ -2519,12 +2523,23 @@ function drawSeat(s) {
   ctx.fillStyle = bg2; ell(0, -P, 18 * S, 18 * S); ctx.fill(); ctx.strokeStyle = s.color; ctx.lineWidth = 2.5 * S; ctx.stroke();
   ctx.fillStyle = 'rgba(220,228,240,.6)'; for (let k = 0; k < 10; k++) { const a = k * TAU / 10; ell(Math.cos(a) * 14.5 * S, -P + Math.sin(a) * 14.5 * S, 1.1 * S, 1.1 * S); ctx.fill(); }
   // turret height: three bars beside the ring, lit up to the level
-  if (s.mode === 'gun') { const tl = turretLevel(s); for (let i = 0; i < 3; i++) { ctx.fillStyle = i <= tl ? s.color : 'rgba(255,255,255,.18)'; rr(-30 * S, -P + 8 * S - i * 7 * S, 6 * S, 5 * S, 1.5 * S); ctx.fill(); } }
+  if (s.mode === 'gun') { const tl = turretLevel(s); for (let i = 0; i < 3; i++) { ctx.fillStyle = i <= tl ? s.color : 'rgba(255,255,255,.18)'; rr(-(21 * TURRET_SCALE[tl] + 12) * S, -P + 8 * S - i * 7 * S, 6 * S, 5 * S, 1.5 * S); ctx.fill(); } }
   ctx.save(); ctx.translate(0, -P); ctx.rotate(s.off);
   if (s.mode === 'gun') {
-    // a raised turret stands higher above the water: bigger, with its shadow falling further off
-    const tl = turretLevel(s), k = 1 + tl * 0.14;
-    if (tl > 0) { ctx.save(); ctx.translate(tl * 5 * S, tl * 8 * S); ctx.scale(k, k); ctx.fillStyle = `rgba(0,4,14,${0.18 + tl * 0.06})`; rr(-6 * S, -(40 + 4) * S, 12 * S, 50 * S, 5 * S); ctx.fill(); ctx.restore(); }
+    // a tall turret on a mast: the higher it stands, the bigger it looks and the further its shadow falls on the water
+    const tl = turretLevel(s), k = TURRET_SCALE[tl], hgt = 0.6 + tl * 0.7;
+    ctx.restore(); ctx.save(); ctx.translate(0, -P);
+    // shadow of mast and gun far below on the water
+    ctx.save(); ctx.translate(16 * S * hgt, 26 * S * hgt); ctx.fillStyle = `rgba(0,4,14,${0.22 + tl * 0.05})`;
+    ell(0, 0, 20 * S * k, 20 * S * k); ctx.fill(); ctx.rotate(s.off); rr(-7 * S * k, -50 * S * k, 14 * S * k, 50 * S * k, 6 * S); ctx.fill(); ctx.restore();
+    // the mast: a steel column rising from the seat to the turret, seen from above as its lit side
+    const mw = 20 * S, mg = ctx.createLinearGradient(-mw, 0, mw, 0); mg.addColorStop(0, '#1a1f27'); mg.addColorStop(0.45, '#6d7783'); mg.addColorStop(1, '#151a21');
+    ctx.fillStyle = mg; rr(-mw, 0, mw * 2, P * 0.9, 6 * S); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 1 * S; for (let i = 1; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(-mw, P * 0.22 * i); ctx.lineTo(mw, P * 0.22 * i); ctx.stroke(); }
+    // turret ring at the top of the mast, sized with the level
+    const rg = ctx.createRadialGradient(-5 * S * k, -5 * S * k, 2, 0, 0, 22 * S * k); rg.addColorStop(0, '#9aa5b3'); rg.addColorStop(1, '#161a22');
+    ctx.fillStyle = rg; ell(0, 0, 21 * S * k, 21 * S * k); ctx.fill(); ctx.strokeStyle = s.color; ctx.lineWidth = 2.5 * S; ctx.stroke();
+    ctx.rotate(s.off);
     ctx.save(); ctx.scale(k, k); drawMachineGun(s, Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet)))), s.recoil * 5 * S); ctx.restore();
   }
   else {
@@ -2921,7 +2936,7 @@ function drawEnvTest() {
   ctx.setLineDash([6 * S, 6 * S]); ctx.lineWidth = 1.5 * S;
   for (const s of seats) {
     if (s.isBot || s.mode !== 'gun' || (settings.seatInput[s.i] || 'auto') === 'none') continue;
-    const tl = turretLevel(s), p = pivot(s), bl = (40 + Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet)))) * 4) * S * (1 + tl * 0.14);
+    const tl = turretLevel(s), p = pivot(s), bl = (40 + Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet)))) * 4) * S * TURRET_SCALE[tl];
     const airD = bulletAirDist({dive: TLV_DIVE[tl]}), rng = TLV_RANGE[tl] * S;
     ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.beginPath(); ctx.arc(p.x, p.y, bl + airD, s.normal - MAX_OFF, s.normal + MAX_OFF); ctx.stroke();
     ctx.strokeStyle = s.color; ctx.beginPath(); ctx.arc(p.x, p.y, bl + rng, s.normal - MAX_OFF, s.normal + MAX_OFF); ctx.stroke();
