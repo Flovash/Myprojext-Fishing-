@@ -362,6 +362,13 @@ function resize() {
 function pondRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const pondHash = n => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); };
 let lilyPads = [], chips = []; // chips: rock dust where a shot glances off a trench wall (drawing only)
+// THE SEA FLOOR: three shelves stepping down from left to right, and the trench, a crack in the deepest one.
+// floorDepth: 0 shallow shelf (left), 1 lower shelf (middle), 2 deep shelf (right), 3 inside the trench. Drawing only.
+const SHELF1 = y => W / 3 + Math.sin(y * 0.012) * 18 * S + Math.sin(y * 0.031 + 1) * 8 * S;
+const SHELF2 = y => W * 2 / 3 + Math.sin(y * 0.01 + 2) * 20 * S + Math.sin(y * 0.027) * 9 * S;
+const TRENCH_X = y => W * 0.83 + Math.sin(y * 0.007 + 0.5) * W * 0.022 + Math.sin(y * 0.023) * 8 * S;
+const TRENCH_W = y => W * 0.045 + Math.sin(y * 0.015) * 6 * S;
+function floorDepth(x, y) { return Math.abs(x - TRENCH_X(y)) < TRENCH_W(y) ? 3 : x < SHELF1(y) ? 0 : x < SHELF2(y) ? 1 : 2; }
 function drawBackground() {
   bg.width = cv.width; bg.height = cv.height;
   // THE TRENCH. The bed is a crack in the sea floor far below: shelves on both sides falling away into a black rift in
@@ -374,38 +381,49 @@ function drawBackground() {
   for (let i = 0; i < 2512; i++) Math.random();
   const wall = 78 * S; // width of the near cliff tops on the left and right
   const GLOW = ['40,224,255', '155,92,255', '57,255,160', '255,63,164'];
-  const riftX = y => W / 2 + Math.sin(y * 0.006 + 1.3) * W * 0.06 + Math.sin(y * 0.021) * 14 * S; // the rift wanders a little
-
-  // shelves light at the sides, falling to black in the rift
-  b.fillStyle = '#06142a'; b.fillRect(0, 0, W, H);
-  for (let y = 0; y < H; y += 6) {
-    const cx = riftX(y), g = b.createLinearGradient(0, 0, W, 0), l = clamp((cx - W / 2) / W, -0.15, 0.15);
-    g.addColorStop(0, '#2a7098'); g.addColorStop(0.2, '#185078'); g.addColorStop(0.34 + l, '#0a2848'); g.addColorStop(0.44 + l, '#020814'); g.addColorStop(0.5 + l, '#000004'); g.addColorStop(0.56 + l, '#020814'); g.addColorStop(0.66 + l, '#0a2848'); g.addColorStop(0.8, '#185078'); g.addColorStop(1, '#2a7098');
-    b.fillStyle = g; b.fillRect(0, y, W, 6.5);
+  // each shelf: its own water colour (deeper = darker, colder), then texture
+  const SHELF_COL = [['#3b9cc0', '#2b7fa6'], ['#1c5f88', '#174f75'], ['#0d3556', '#0a2a46']];
+  const shelfPath = (k) => { b.beginPath(); const xa = y => k === 0 ? -5 : k === 1 ? SHELF1(y) : SHELF2(y), xb = y => k === 0 ? SHELF1(y) : k === 1 ? SHELF2(y) : W + 5;
+    b.moveTo(xa(0), -5); for (let y = 0; y <= H + 8; y += 8) b.lineTo(xa(y), y); for (let y = H + 8; y >= -8; y -= 8) b.lineTo(xb(y), y); b.closePath(); };
+  for (let k = 0; k < 3; k++) {
+    const g = b.createLinearGradient(0, 0, 0, H); g.addColorStop(0, SHELF_COL[k][0]); g.addColorStop(0.5, SHELF_COL[k][1]); g.addColorStop(1, SHELF_COL[k][0]);
+    b.fillStyle = g; shelfPath(k); b.fill();
   }
-  // rock strata on the slopes: long brushed ledges running along the rift, brighter on the high shelves
-  for (let side = 0; side < 2; side++) for (let k = 0; k < 34; k++) {
-    const f = rr(0.08, 0.95), dir = side ? 1 : -1, y0 = rr(-0.1, 0.9) * H, len = rr(80, 260) * S, pts = [];
-    for (let i = 0; i <= 10; i++) { const y = y0 + len * i / 10, cx = riftX(y); pts.push([cx + dir * f * (W / 2 - wall * 0.6) + Math.sin(y * 0.05 + k) * 6 * S, y]); }
-    brush(pts, rr(1.5, 4) * S * (0.4 + f), `rgba(${f > 0.5 ? '120,190,230' : '40,90,140'},${rr(0.1, 0.25) * (0.3 + f)})`, 'both', b);
-    const sh = pts.map(([x, y]) => [x - dir * 3 * S, y]); brush(sh, rr(1, 2.5) * S, `rgba(0,4,14,${0.25 + 0.2 * f})`, 'both', b);
+  // sand ripples on the shallow shelf, fading on the lower ones
+  for (let i = 0; i < 90; i++) {
+    const y0 = rr(0, H), x0 = rr(0, W), fd = floorDepth(x0, y0); if (fd === 3) continue;
+    const len = rr(30, 90) * S, pts = []; for (let j = 0; j <= 6; j++) pts.push([x0 + len * j / 6, y0 + Math.sin(j * 1.1 + i) * 4 * S]);
+    brush(pts, rr(1, 2.2) * S, `rgba(200,240,255,${[0.16, 0.08, 0.04][fd]})`, 'both', b);
   }
-  // boulders on the shelves
-  for (let i = 0; i < 160; i++) {
-    const y = rr(0, H), side = R() < 0.5 ? -1 : 1, f = rr(0.25, 1), x = riftX(y) + side * f * (W / 2 - wall * 0.5), r = rr(3, 11) * S * f;
-    const sg = b.createRadialGradient(x - r * 0.3, y - r * 0.4, 0, x, y, r); sg.addColorStop(0, `rgba(110,160,200,${0.35 * f})`); sg.addColorStop(1, 'rgba(4,12,26,.6)');
+  // rocks and boulders, bright on the shallow shelf, dim in the deep
+  for (let i = 0; i < 220; i++) {
+    const x = rr(0, W), y = rr(0, H), fd = floorDepth(x, y); if (fd === 3) continue;
+    const r = rr(3, 12) * S * [1, 0.85, 0.7][fd], lit = [0.5, 0.3, 0.15][fd];
+    const sg = b.createRadialGradient(x - r * 0.3, y - r * 0.4, 0, x, y, r); sg.addColorStop(0, `rgba(170,215,240,${lit})`); sg.addColorStop(1, 'rgba(4,14,30,.55)');
     b.fillStyle = sg; b.beginPath(); b.ellipse(x, y, r, r * rr(0.6, 0.9), rr(0, PI), 0, TAU); b.fill();
   }
-  // the rift itself: a jagged black crack with a faint cold glow seeping out of it
-  const crack = []; for (let y = -10; y <= H + 10; y += 14) crack.push([riftX(y) + rr(-7, 7) * S, y]);
-  b.save(); b.shadowColor = 'rgba(40,224,255,.9)'; b.shadowBlur = 30 * S; brush(crack, 9 * S, 'rgba(30,170,220,.5)', 'both', b); b.restore();
-  brush(crack, 3.2 * S, 'rgba(0,0,0,.95)', 'both', b);
-  // glowing life deep in the rift: tiny lights
-  for (let i = 0; i < 120; i++) {
-    const y = rr(0, H), x = riftX(y) + rr(-1, 1) * rr(0, 0.22) * W, r = rr(0.8, 2.2) * S, c = GLOW[(R() * GLOW.length) | 0];
-    const gg = b.createRadialGradient(x, y, 0, x, y, r * 4); gg.addColorStop(0, `rgba(${c},${rr(0.4, 0.8)})`); gg.addColorStop(1, `rgba(${c},0)`);
-    b.fillStyle = gg; b.fillRect(x - r * 4, y - r * 4, r * 8, r * 8);
+  // weed and coral tufts on the two upper shelves
+  for (let i = 0; i < 70; i++) {
+    const x = rr(0, W), y = rr(0, H), fd = floorDepth(x, y); if (fd > 1) continue;
+    const c = GLOW[(R() * GLOW.length) | 0], al = fd ? 0.35 : 0.6;
+    for (let n = 0; n < 5; n++) { const a2 = rr(0, TAU), len = rr(6, 16) * S; brush([[x, y], [x + Math.cos(a2) * len * 0.5, y + Math.sin(a2) * len * 0.5], [x + Math.cos(a2) * len, y + Math.sin(a2) * len]], rr(1, 2) * S, `rgba(${c},${al})`, 'end', b); }
   }
+  // the two cliffs where a shelf drops to the next: a lit lip on the high side, a cliff face and shadow on the low side
+  for (const edge of [SHELF1, SHELF2]) {
+    const lip = []; for (let y = -10; y <= H + 10; y += 8) lip.push([edge(y), y]);
+    const face = b.createLinearGradient(0, 0, 1, 0);
+    for (let y = 0; y < H; y += 8) { const x = edge(y), fg = b.createLinearGradient(x, 0, x + 44 * S, 0); fg.addColorStop(0, 'rgba(0,4,14,.7)'); fg.addColorStop(0.35, 'rgba(0,4,14,.35)'); fg.addColorStop(1, 'rgba(0,4,14,0)'); b.fillStyle = fg; b.fillRect(x, y, 44 * S, 8.5); }
+    for (let k = 0; k < 4; k++) brush(lip.map(([x, y]) => [x + (4 + k * 6) * S + Math.sin(y * 0.05 + k) * 2 * S, y]), (1.4 - k * 0.25) * S, `rgba(90,150,190,${0.22 - k * 0.04})`, 'both', b); // strata on the face
+    brush(lip, 2.6 * S, 'rgba(190,235,255,.6)', 'both', b);
+  }
+  // the trench: a black chasm with walls falling away, a cold glow and lights deep inside
+  b.beginPath(); for (let y = -8; y <= H + 8; y += 8) b.lineTo(TRENCH_X(y) - TRENCH_W(y), y); for (let y = H + 8; y >= -8; y -= 8) b.lineTo(TRENCH_X(y) + TRENCH_W(y), y); b.closePath();
+  b.save(); b.clip();
+  for (let y = 0; y < H; y += 6) { const cx = TRENCH_X(y), w = TRENCH_W(y), tg = b.createLinearGradient(cx - w, 0, cx + w, 0); tg.addColorStop(0, '#0a2440'); tg.addColorStop(0.3, '#030b18'); tg.addColorStop(0.5, '#000003'); tg.addColorStop(0.7, '#030b18'); tg.addColorStop(1, '#0a2440'); b.fillStyle = tg; b.fillRect(cx - w - 2, y, w * 2 + 4, 6.5); }
+  for (let side = -1; side <= 1; side += 2) for (let k = 0; k < 5; k++) { const pts = []; for (let y = -8; y <= H + 8; y += 10) pts.push([TRENCH_X(y) + side * TRENCH_W(y) * (0.92 - k * 0.15) + Math.sin(y * 0.04 + k) * 2 * S, y]); brush(pts, (1.6 - k * 0.2) * S, `rgba(80,140,190,${0.25 - k * 0.04})`, 'both', b); }
+  for (let i = 0; i < 70; i++) { const y = rr(0, H), x = TRENCH_X(y) + rr(-0.6, 0.6) * TRENCH_W(y), r = rr(0.8, 2) * S, c = GLOW[(R() * GLOW.length) | 0], gg = b.createRadialGradient(x, y, 0, x, y, r * 4); gg.addColorStop(0, `rgba(${c},${rr(0.4, 0.8)})`); gg.addColorStop(1, `rgba(${c},0)`); b.fillStyle = gg; b.fillRect(x - r * 4, y - r * 4, r * 8, r * 8); }
+  b.restore();
+  for (const sd of [-1, 1]) { const lip = []; for (let y = -10; y <= H + 10; y += 8) lip.push([TRENCH_X(y) + sd * TRENCH_W(y), y]); b.save(); b.shadowColor = 'rgba(40,224,255,.8)'; b.shadowBlur = 16 * S; brush(lip, 2 * S, 'rgba(120,220,255,.55)', 'both', b); b.restore(); }
   // finish the bed: soften it (depth of field) and lay a cold water wash over it
   const m = 36 * S; // parallax margin: the bed is built this much larger on every side
   bgBed.width = Math.round((W + 2 * m) * DPR); bgBed.height = Math.round((H + 2 * m) * DPR);
@@ -413,7 +431,7 @@ function drawBackground() {
   bd.filter = `blur(${Math.max(1, 1.8 * S * DPR).toFixed(1)}px)`; bd.drawImage(bedRaw, 0, 0, bgBed.width, bgBed.height); bd.filter = 'none';
   bd.setTransform(DPR, 0, 0, DPR, 0, 0); bd.translate(m, m);
   const wc = bd.createLinearGradient(0, 0, W, 0);
-  wc.addColorStop(0, 'rgba(8,40,70,.15)'); wc.addColorStop(0.5, 'rgba(2,8,22,.35)'); wc.addColorStop(1, 'rgba(8,40,70,.15)');
+  wc.addColorStop(0, 'rgba(8,40,70,.08)'); wc.addColorStop(0.5, 'rgba(4,16,36,.18)'); wc.addColorStop(1, 'rgba(2,8,22,.3)');
   bd.fillStyle = wc; bd.fillRect(-m, -m, W + 2 * m, H + 2 * m);
 
   // ---- near us: the tops of the trench cliffs on the left and right, with neon coral, sponges and tube worms ----
@@ -2544,8 +2562,8 @@ function drawPondLight(cam) {
   // the leviathan: a huge dark shape that glides up the rift every 50 s, far below everything
   const cyc = 50, u = time / cyc, c = Math.floor(u), t = (u - c) * cyc, dur = 20;
   if (t < dur) {
-    const q = t / dur, up = pondHash(c * 3.3) < 0.5, L = Math.min(W, H) * 0.55;
-    const y = up ? H + L - q * (H + 2 * L) : -L + q * (H + 2 * L), x = W / 2 + Math.sin(y * 0.006 + 1.3) * W * 0.06 + Math.sin(q * TAU) * 20 * S;
+    const q = t / dur, up = pondHash(c * 3.3) < 0.5, L = Math.min(W * 0.16, H * 0.5);
+    const y = up ? H + L - q * (H + 2 * L) : -L + q * (H + 2 * L), x = TRENCH_X(y) + Math.sin(q * TAU) * 8 * S;
     const sw = Math.sin(time * 1.4) * 0.12;
     ctx.save(); ctx.translate(x, y); ctx.rotate((up ? -PI / 2 : PI / 2) + sw * 0.3); ctx.fillStyle = 'rgba(0,2,8,.42)';
     ell(0, 0, L * 0.5, L * 0.11); ctx.fill();
@@ -2565,10 +2583,11 @@ function drawFishShadow(f, cam) {
   const L = f.len, Hh = f.h, k = f.dead ? Math.max(0, 1 - f.dieT / 0.7) : 1;
   if (k <= 0) return;
   const hgt = 1 - fishDepth(f) * 0.22; // its depth level: high fish throw a wide faint shadow, deep ones a tight dark one
-  const off = (14 + L * 0.16) * S * hgt;
+  const fd = floorDepth(f.x, f.y); if (fd === 3) { return; } // over the trench the floor is too far down to catch a shadow
+  const off = (6 + fd * 16 + L * 0.08) * S * hgt;
   const x = f.x + off * 0.62 + cam.x, y = f.y + off + cam.y;
   ctx.save(); ctx.translate(x, y); ctx.rotate(f.heading);
-  const spread = 1 + hgt * 0.35, al = (0.26 - hgt * 0.12) * k;
+  const spread = 1 + fd * 0.2, al = [0.36, 0.24, 0.14][fd] * k;
   ctx.fillStyle = `rgba(0,4,16,${al * 0.6})`; ell(0, 0, L * 0.5 * spread * 1.15, Hh * 0.46 * spread * 1.3); ctx.fill();
   ctx.fillStyle = `rgba(0,4,16,${al * 1.2})`; ell(0, 0, L * 0.44 * spread, Hh * 0.38 * spread); ctx.fill();
   ctx.restore();
@@ -2729,6 +2748,11 @@ function drawScene() {
   chips = chips.filter(c => time - c.t0 < 0.45);
   for (const c of chips) {
     const k = (time - c.t0) / 0.45;
+    if (c.drop) { // falling straight down into the trench: rings closing in on the point as it sinks away from us
+      for (let i = 0; i < 3; i++) { const q = clamp(k * 1.4 - i * 0.2, 0, 1); if (q <= 0 || q >= 1) continue; ctx.strokeStyle = `rgba(120,220,255,${0.7 * (1 - q)})`; ctx.lineWidth = 2 * S * (1 - q); ell(c.x, c.y, (26 - q * 24) * S, (26 - q * 24) * S); ctx.stroke(); }
+      ctx.fillStyle = `rgba(0,0,0,${0.5 * (1 - k)})`; ell(c.x, c.y, 10 * S * (1 - k), 10 * S * (1 - k)); ctx.fill();
+      continue;
+    }
     if (c.splash) { // the round punching into the water: a white ring, a burst of drops, a flash of foam
       ctx.strokeStyle = `rgba(220,245,255,${0.8 * (1 - k)})`; ctx.lineWidth = (3 - k * 2) * S; ell(c.x, c.y, (4 + k * 26) * S, (4 + k * 24) * S); ctx.stroke();
       ctx.fillStyle = `rgba(240,250,255,${0.9 * (1 - k)})`;
@@ -2747,8 +2771,14 @@ function drawScene() {
     // water with a splash, and from then on it is underwater: bluer, dimmer, trailing bubbles.
     const sp2 = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / sp2, uy = b.vy / sp2;
     const tr = (4 - b.life) * 760 * S, D = Math.min(W, H) * 0.6;           // how far it has come
-    const dep = clamp(tr / D, 0, 1), sc = 1.8 - 1.3 * Math.sqrt(dep);      // 1.8x at the gun .. 0.5x deep down
     const air = 1 - clamp(tr / (D * 0.32), 0, 1);                          // 1 at the muzzle .. 0 at the water
+    // once in the water it sinks to the floor below: smaller over each lower shelf, tiny once it drops into the trench.
+    // It never climbs back up (a shot that bounces out of the trench stays deep).
+    const fdNow = floorDepth(b.x, b.y), FS = [1, 0.74, 0.54, 0.3];
+    if (air <= 0) { if (fdNow > (b.fd || 0)) { if (fdNow === 3 && chips.length < 60) chips.push({x: b.x, y: b.y, t0: time, c: b.seat.color, drop: true}); b.fd = fdNow; } }
+    else b.fd = Math.min(fdNow, 2);
+    const target = FS[b.fd || 0]; b.vs = b.vs == null || air > 0 ? target : b.vs + (target - b.vs) * 0.35;
+    const sc = air > 0 ? b.vs + (1.8 - b.vs) * air : b.vs, dep = (b.fd || 0) / 3;
     const a = Math.atan2(b.vy, b.vx), len = (14 + b.lvl * 2) * S * sc, wd = (5 + b.lvl * 0.8) * S * sc;
     const fresh = b.bounces === (settings.bounce ? 3 : 0);
     if (air > 0) {
