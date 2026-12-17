@@ -89,7 +89,7 @@ select{background:#10152b;border:1px solid var(--line);border-radius:8px;padding
       <p class="lede">A fish table for 1 to 10 players. Shoot with the gun, or switch to the fishing pole and cast bait. Every shot costs your bet and a catch pays the fish's multiplier times your bet. Every fish pays a range, and everyone plays the same odds. The groups below show what each creature pays. Each wave the pond changes scene, and some waves end with a boss.</p>
       <div class="howto">
         <div><b>Joystick</b><span>Left / right aims. Double push forward locks on. Pull back raises the turret (low: wide, mid, high: straight down). Button 1 fires or casts. Button 2 sets the bet or bait. Button 3 switches gun / pole.</span></div>
-        <div><b>Keyboard</b><span>P1 <kbd>A</kbd><kbd>D</kbd> aim <kbd>W</kbd> fire <kbd>S</kbd> bet <kbd>Q</kbd> gun/pole <kbd>E</kbd> lock <kbd>Z</kbd> turret<br>P2 <kbd>←</kbd><kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>R-Shift</kbd> <kbd>/</kbd> <kbd>.</kbd><br>P3 <kbd>J</kbd><kbd>L</kbd> <kbd>I</kbd> <kbd>K</kbd> <kbd>U</kbd> <kbd>O</kbd> <kbd>M</kbd></span></div>
+        <div><b>Keyboard</b><span>P1 <kbd>A</kbd><kbd>D</kbd> aim <kbd>W</kbd> fire <kbd>S</kbd> bet <kbd>Q</kbd> gun/pole <kbd>E</kbd> lock <kbd>Z</kbd> turret <kbd>X</kbd><kbd>C</kbd> gun angle<br>P2 <kbd>←</kbd><kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>R-Shift</kbd> <kbd>/</kbd> <kbd>.</kbd><br>P3 <kbd>J</kbd><kbd>L</kbd> <kbd>I</kbd> <kbd>K</kbd> <kbd>U</kbd> <kbd>O</kbd> <kbd>M</kbd></span></div>
         <div><b>Fishing</b><span>Hold fire to aim the cast, release to cast. When a fish bites, press on green and wait on yellow.</span></div>
       </div>
       <ul class="groups" id="groupTable" aria-label="Fish groups"></ul>
@@ -375,17 +375,26 @@ const AIR_MUL = 1.3, WATER_MUL0 = 0.8, WATER_MUL1 = 0.55;
 // straight down, sink deep and land close). Each round keeps the angle and range of the turret it was fired from.
 // how big a round looks: camera CAM_H m above the water, sand SAND_D m below it, turret TLV_H m above it (low / mid / high)
 // in the air at height y: CAM_H / (CAM_H - y); under water at depth z: CAM_H / (CAM_H + z / 1.33) (water makes depth look shallower)
-const CAM_H = 14, SAND_D = 20, TLV_H = [1, 2.5, 4];
+const CAM_H = 14, SAND_D = 20, TLV_H = [1.5, 2.5, 3.5, 5]; // turret heights above the water, levels 1-4 (a standing player's gun is about 1.5 m up)
 // how far toward the floor something at depth z sits, 0 at the surface .. 1 on the sand, in the same camera math;
 // the camera's slow drift moves each depth by this much of the floor's movement (parallax: deeper moves more)
 const zFrac = z => (1 - CAM_H / (CAM_H + Math.max(0, z) / 1.33)) / (1 - CAM_H / (CAM_H + SAND_D / 1.33));
 let deepCam = {x: 0, y: 0}; // the floor's drift this frame, used for the test-mode walls, rounds and shadows
-const TLV_NAME = ['Low · wide', 'Mid', 'High · straight down'], TLV_DIVE = [0.08, 0.5, 0.95], TLV_RANGE = [3040, 1400, 560];
+const TLV_NAME = ['1 · low', '2', '3', '4 · tower'], TLV_DIVE = [0.3, 0.45, 0.6, 0.75], TLV_RANGE = [1400, 1400, 1400, 1400];
 const envTest = () => !!settings.envTest || /[?&]test\b/.test(location.search); // empty sea for building the scene
-const TURRET_SCALE = [1.2, 1.45, 1.75]; // drawn size per level: the higher it stands, the closer to us, the bigger
+const TURRET_SCALE = [1.2, 1.4, 1.6, 1.85]; // drawn size per level: the higher it stands, the closer to us, the bigger
 const turretScale = s => TURRET_SCALE[turretLevel(s)];
 const turretLevel = s => s.tlv ?? (s.isBot ? 0 : 1);
-const bulletAirDist = b => Math.min(W, H) * 0.6 * (0.55 - 0.5 * b.dive);
+const bulletAirDist = b => b.airD ?? Math.min(W, H) * 0.6 * (0.55 - 0.5 * b.dive);
+// THE GUN ANGLE (degrees below flat), separate from the turret height. Straight math, like a real shot:
+//   hits the water  h / tan(angle) metres out;   lands on the sand  (h + SAND_D) / tan(angle) metres out.
+// The flattest angle allowed is the one where a level-4 turret just reaches the far corner of the pool; the steepest
+// is almost straight down. (Real rounds skip off water below about 7 degrees; bowfishers shoot about 45 degrees down.)
+const ANG_MAX = 88;
+const cornerM = s => { const p = pivot(s); return Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(([x, y]) => Math.hypot(x - p.x, y - p.y))) / (PX_M * S); };
+const angMin = s => Math.atan((TLV_H[3] + SAND_D) / cornerM(s)) * 180 / PI;
+const gunAng = s => clamp(s.ang ?? 65, angMin(s), ANG_MAX);
+const shotGeom = s => { const t = Math.tan(gunAng(s) * PI / 180), h = TLV_H[turretLevel(s)], k = PX_M * S; return {air: h / t * k, range: (h + SAND_D) / t * k}; };
 // a round that stops (end of range, or reaching the cliffs at the edge) sinks onto the sand where it is: thud, puff, dent
 function landRound(b) {
   const x = clamp(b.x, 4 * S, W - 4 * S), y = clamp(b.y, 4 * S, H - 4 * S), fd = floorDepth(x, y);
@@ -806,9 +815,9 @@ if (window.AudioContext || window.webkitAudioContext) music.timer = setInterval(
 
 // ================= INPUT =================
 const KEYSETS = {
-  keysA: {left: ['KeyA'], right: ['KeyD'], fire: ['KeyW', 'Space'], up: ['KeyS'], down: ['KeyQ'], lock: ['KeyE'], tilt: ['KeyZ']},
-  keysB: {left: ['ArrowLeft'], right: ['ArrowRight'], fire: ['ArrowUp'], up: ['ArrowDown'], down: ['ShiftRight'], lock: ['Slash'], tilt: ['Period']},
-  keysC: {left: ['KeyJ'], right: ['KeyL'], fire: ['KeyI'], up: ['KeyK'], down: ['KeyU'], lock: ['KeyO'], tilt: ['KeyM']},
+  keysA: {left: ['KeyA'], right: ['KeyD'], fire: ['KeyW', 'Space'], up: ['KeyS'], down: ['KeyQ'], lock: ['KeyE'], tilt: ['KeyZ'], angUp: ['KeyX'], angDn: ['KeyC']},
+  keysB: {left: ['ArrowLeft'], right: ['ArrowRight'], fire: ['ArrowUp'], up: ['ArrowDown'], down: ['ShiftRight'], lock: ['Slash'], tilt: ['Period'], angUp: ['Semicolon'], angDn: ['Quote']},
+  keysC: {left: ['KeyJ'], right: ['KeyL'], fire: ['KeyI'], up: ['KeyK'], down: ['KeyU'], lock: ['KeyO'], tilt: ['KeyM'], angUp: ['KeyY'], angDn: ['KeyH']},
 };
 const AUTO_KEYS = ['keysA', 'keysB', 'keysC'];
 let padsBlocked = false;
@@ -818,7 +827,7 @@ function getPads() {
 }
 const pressed = (p, i) => !!(p.buttons[i] && (p.buttons[i].pressed || p.buttons[i].value > 0.5));
 function readInput(s, pads) {
-  const inp = {rot: 0, fire: false, up: false, down: false, lock: false, tilt: false, aim: null, human: false};
+  const inp = {rot: 0, fire: false, up: false, down: false, lock: false, tilt: false, angUp: false, angDn: false, aim: null, human: false};
   const src = settings.seatInput[s.i] || 'auto';
   const usePad = p => {
     if (!p) return;
@@ -833,6 +842,7 @@ function readInput(s, pads) {
     if (fwd && !s.fwdDown) { if (time - s.lastFwd < 0.45) { inp.lock = true; s.lastFwd = -9; } else s.lastFwd = time; }
     s.fwdDown = fwd;
     if (ay > 0.6 || pressed(p, 13)) inp.tilt = true; // pull back: turret height
+    if (pressed(p, 9)) inp.angUp = true; if (pressed(p, 10) || pressed(p, 11)) inp.angDn = true; // start: steeper, stick press: further
   };
   const useKeys = name => {
     const k = KEYSETS[name]; if (!k) return;
@@ -844,6 +854,8 @@ function readInput(s, pads) {
     if (any(k.down)) inp.down = true;
     if (any(k.lock)) inp.lock = true;
     if (k.tilt && any(k.tilt)) inp.tilt = true;
+    if (k.angUp && any(k.angUp)) inp.angUp = true;
+    if (k.angDn && any(k.angDn)) inp.angDn = true;
   };
   const usePointer = () => {
     if (!pointer.active) return;
@@ -854,7 +866,7 @@ function readInput(s, pads) {
   else if (src.startsWith('pad')) usePad(pads[+src.slice(3)]);
   else if (KEYSETS[src]) useKeys(src);
   else if (src === 'pointer') usePointer();
-  if (inp.rot || inp.fire || inp.up || inp.down || inp.lock || inp.tilt) inp.human = true;
+  if (inp.rot || inp.fire || inp.up || inp.down || inp.lock || inp.tilt || inp.angUp || inp.angDn) inp.human = true;
   return inp;
 }
 addEventListener('keydown', e => {
@@ -890,7 +902,7 @@ function shoot(s) {
   s.points -= bet; if (!free) bookWager('gun', bet);
   const lvl = Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet))));
   const a = s.normal + s.off, p = pivot(s), bl = (40 + lvl * 4) * S * turretScale(s), sp = 760 * S; // a raised turret is drawn bigger: the muzzle moves out with it
-  bullets.push({x: p.x + Math.cos(a) * bl, y: p.y + Math.sin(a) * bl, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, seat: s, bet, bounces: settings.bounce ? 3 : 0, life: 4, lvl, dist: 0, age: 0, tl: turretLevel(s), dive: TLV_DIVE[turretLevel(s)], range: TLV_RANGE[turretLevel(s)] * S, sx: p.x + Math.cos(a) * bl, sy: p.y + Math.sin(a) * bl});
+  bullets.push({x: p.x + Math.cos(a) * bl, y: p.y + Math.sin(a) * bl, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, seat: s, bet, bounces: settings.bounce ? 3 : 0, life: 4, lvl, dist: 0, age: 0, tl: turretLevel(s), dive: clamp((gunAng(s) - 45) / 45, 0, 1), range: shotGeom(s).range, airD: shotGeom(s).air, sx: p.x + Math.cos(a) * bl, sy: p.y + Math.sin(a) * bl});
   s.cool = 1 / settings.fire; s.recoil = 1; s.lastShot = time;
   sfx('shoot', (p.x / W) * 2 - 1);
 }
@@ -2033,11 +2045,15 @@ function update(dt) {
     if (inp.human && running) s.lastInput = time;
     s.isBot = !running || src === 'bot';
     // demo seats hold fire in test mode
-    if (s.isBot) { const b = {rot: 0, fire: false}; botControl(s, dt, b); inp.rot = b.rot; inp.fire = b.fire && !envTest(); inp.aim = null; inp.up = inp.down = inp.lock = inp.tilt = false; inp.pointerFire = false; }
+    if (s.isBot) { const b = {rot: 0, fire: false}; botControl(s, dt, b); inp.rot = b.rot; inp.fire = b.fire && !envTest(); inp.aim = null; inp.up = inp.down = inp.lock = inp.tilt = inp.angUp = inp.angDn = false; inp.pointerFire = false; }
     const edge = k => inp[k] && !s.prev[k];
     // turret height: low (wide) -> mid -> high (straight down) -> low
-    if (s.mode === 'gun' && edge('tilt')) { s.tlv = (turretLevel(s) + 1) % 3; s.msg = {text: 'Turret ' + TLV_NAME[s.tlv], t: 0}; sfx('bet'); }
+    if (s.mode === 'gun' && edge('tilt')) { s.tlv = (turretLevel(s) + 1) % 4; s.msg = {text: 'Turret ' + TLV_NAME[s.tlv], t: 0}; sfx('bet'); }
     s.prev.tilt = inp.tilt;
+    if (s.mode === 'gun' && (inp.angUp || inp.angDn)) { // hold to swing the gun steeper (X) or flatter and further (C)
+      s.ang = clamp(gunAng(s) + (inp.angUp ? 1 : -1) * 30 * dt, angMin(s), ANG_MAX);
+      s.msg = {text: `Gun ${Math.round(s.ang)}° down · lands ${(shotGeom(s).range / (PX_M * S)).toFixed(1)} m out`, t: 0};
+    }
     // mode switch (gun <-> pole)
     if (edge('down')) { s.mode = s.mode === 'gun' ? 'pole' : 'gun'; s.lock = null; s.charge = -1; s.msg = {text: s.mode === 'gun' ? 'Gun' : 'Fishing pole', t: 0}; sfx('bet'); }
     // enhance: tap +1, hold to speed up, wraps at 100; in pole mode it cycles the bait
@@ -2442,7 +2458,7 @@ function drawMachineGun(s, lvl, rec) {
   ctx.fillStyle = s.color; rr(-7 * u, 7 * u + b, 14 * u, 2 * u, 0.6 * u); ctx.fill(); // player's colour on the grips
   // barrel jacket, bare barrel and muzzle brake, angled DOWN into the trench: seen from above they narrow and darken
   // toward the muzzle (it is further from us). The muzzle still sits where shoot() spawns the bullet.
-  const jy0 = -14 * u, jy1 = jy0 + (tip + 14 * u) * 0.55, tp = y => 1 - (0.12 + 0.5 * TLV_DIVE[turretLevel(s)]) * clamp((y - jy0) / (tip - jy0), 0, 1);
+  const jy0 = -14 * u, jy1 = jy0 + (tip + 14 * u) * 0.55, tp = y => 1 - (0.12 + 0.5 * clamp((gunAng(s) - 45) / 45, 0, 1)) * clamp((y - jy0) / (tip - jy0), 0, 1);
   const trap = (y0, y1, w0, w1) => { ctx.beginPath(); ctx.moveTo(-w0 * tp(y0), y0 + b); ctx.lineTo(w0 * tp(y0), y0 + b); ctx.lineTo(w1 * tp(y1), y1 + b); ctx.lineTo(-w1 * tp(y1), y1 + b); ctx.closePath(); };
   ctx.fillStyle = metal(-4.6 * u, 4.6 * u, '#24292e', '#7b858e', '#1c2024'); trap(jy0, jy1, 4.6 * u, 4.6 * u); ctx.fill();
   ctx.fillStyle = '#07090b'; for (let y = jy0 - 3 * u; y > jy1 + 2 * u; y -= 3.6 * u) for (const x of [-2 * u, 2 * u]) { ell(x * tp(y), y + b, 1 * u * tp(y), 1.2 * u * tp(y)); ctx.fill(); }
@@ -2478,7 +2494,7 @@ function drawSeat(s) {
   ctx.fillStyle = bg2; ell(0, -P, 18 * S, 18 * S); ctx.fill(); ctx.strokeStyle = s.color; ctx.lineWidth = 2.5 * S; ctx.stroke();
   ctx.fillStyle = 'rgba(220,228,240,.6)'; for (let k = 0; k < 10; k++) { const a = k * TAU / 10; ell(Math.cos(a) * 14.5 * S, -P + Math.sin(a) * 14.5 * S, 1.1 * S, 1.1 * S); ctx.fill(); }
   // turret height: three bars beside the ring, lit up to the level
-  if (s.mode === 'gun') { const tl = turretLevel(s); for (let i = 0; i < 3; i++) { ctx.fillStyle = i <= tl ? s.color : 'rgba(255,255,255,.18)'; rr(-(21 * TURRET_SCALE[tl] + 12) * S, -P + 8 * S - i * 7 * S, 6 * S, 5 * S, 1.5 * S); ctx.fill(); } }
+  if (s.mode === 'gun') { const tl = turretLevel(s); for (let i = 0; i < 4; i++) { ctx.fillStyle = i <= tl ? s.color : 'rgba(255,255,255,.18)'; rr(-(21 * TURRET_SCALE[tl] + 12) * S, -P + 8 * S - i * 7 * S, 6 * S, 5 * S, 1.5 * S); ctx.fill(); } }
   ctx.save(); ctx.translate(0, -P); ctx.rotate(s.off);
   if (s.mode === 'gun') {
     // a tall turret on a mast: the higher it stands, the bigger it looks and the further its shadow falls on the water
@@ -2832,7 +2848,7 @@ function drawScene() {
     }
     { // its shadow on the SAND, sun from the top left: far off to the side and big and soft while the round is high,
       // closing in, shrinking and darkening as it sinks, until it meets the round on the sand
-      const hgt = clamp((SAND_D - (b.zm ?? 0)) / (SAND_D + TLV_H[2]), 0, 1), so = hgt * 70 * S, sz = 1 + hgt * 1.6;
+      const hgt = clamp((SAND_D - (b.zm ?? 0)) / (SAND_D + TLV_H[3]), 0, 1), so = hgt * 70 * S, sz = 1 + hgt * 1.6;
       const kf = FLOOR_K[0], sxs = W / 2 + (b.x - W / 2) * kf + deepCam.x + so * 0.7 * kf, sys = H / 2 + (b.y - H / 2) * kf + deepCam.y + so * kf, sl = (14 + b.lvl * 2) * S * 0.45 * sz * kf, sw = (5 + b.lvl * 0.8) * S * 0.6 * sz * kf; // on the sand, far below
       ctx.save(); ctx.translate(sxs, sys); ctx.rotate(a); ctx.fillStyle = `rgba(40,30,15,${0.5 - hgt * 0.38})`;
       rr(-sl / 2, -sw / 2, sl, sw, sw / 2); ctx.fill(); if (hgt > 0.15) { const f2 = 1 + hgt * 0.8; ctx.globalAlpha = 0.5; rr(-sl * f2 / 2, -sw * f2 / 2, sl * f2, sw * f2, sw * f2 / 2); ctx.fill(); } ctx.restore(); // soft edge from a second, larger faint layer (a blur filter per round was too slow)
@@ -3051,7 +3067,7 @@ function drawEnvTestBody() {
   if (envLayer === 'live') { // drawn every frame (cheap): they change with the turret level and the bet
   // where this turret level's shots hit the water (white) and land on the sand (gun colour)
   const tl = turretLevel(s), bl = (40 + Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet)))) * 4) * S * TURRET_SCALE[tl];
-  const airD = bulletAirDist({dive: TLV_DIVE[tl]}), rng = TLV_RANGE[tl] * S;
+  const sg = shotGeom(s), airD = sg.air, rng = sg.range;
   ctx.setLineDash([6 * S, 6 * S]); ctx.lineWidth = 2 * S;
   ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.beginPath(); ctx.arc(p.x, p.y, bl + airD, s.normal - MAX_OFF, s.normal + MAX_OFF); ctx.stroke();
   ctx.save(); ctx.translate(deepCam.x + W / 2, deepCam.y + H / 2); ctx.scale(kf, kf); ctx.translate(-W / 2, -H / 2); ctx.lineWidth = 2 * S / kf; ctx.setLineDash([6 * S / kf, 6 * S / kf]); // the landing ring lies on the sand
@@ -3059,7 +3075,7 @@ function drawEnvTestBody() {
   ctx.restore();
   ctx.setLineDash([]);
   ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
-  ctx.fillText(`Turret ${TLV_NAME[tl]} · hits water at ${((bl + airD) / M).toFixed(1)} m · lands at ${((bl + rng) / M).toFixed(1)} m  ·  Space fire · Z turret level`, W / 2 + 120 * S, H - by - 40 * S);
+  ctx.fillText(`Turret ${TLV_NAME[tl]} (${TLV_H[tl]} m up) · gun ${Math.round(gunAng(s))}° down · hits water at ${((bl + airD) / M).toFixed(1)} m · lands at ${((bl + rng) / M).toFixed(1)} m  ·  Space fire · Z turret · X steeper · C further`, W / 2 + 120 * S, H - by - 40 * S);
   }
   ctx.restore();
 }
