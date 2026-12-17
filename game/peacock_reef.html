@@ -375,7 +375,7 @@ const AIR_MUL = 1.3, WATER_MUL0 = 0.8, WATER_MUL1 = 0.55;
 // straight down, sink deep and land close). Each round keeps the angle and range of the turret it was fired from.
 // how big a round looks: camera CAM_H m above the water, sand SAND_D m below it, turret TLV_H m above it (low / mid / high)
 // in the air at height y: CAM_H / (CAM_H - y); under water at depth z: CAM_H / (CAM_H + z / 1.33) (water makes depth look shallower)
-const CAM_H = 10, SAND_D = 4, TLV_H = [1, 2.5, 4];
+const CAM_H = 10, SAND_D = 20, TLV_H = [1, 2.5, 4];
 const TLV_NAME = ['Low · wide', 'Mid', 'High · straight down'], TLV_DIVE = [0.08, 0.5, 0.95], TLV_RANGE = [3040, 1400, 560];
 const envTest = () => !!settings.envTest || /[?&]test\b/.test(location.search); // empty sea for building the scene
 const TURRET_SCALE = [1.2, 1.45, 1.75]; // drawn size per level: the higher it stands, the closer to us, the bigger
@@ -395,7 +395,7 @@ const SHELF1 = y => W / 3 + Math.sin(y * 0.012) * 18 * S + Math.sin(y * 0.031 + 
 const SHELF2 = y => W * 2 / 3 + Math.sin(y * 0.01 + 2) * 20 * S + Math.sin(y * 0.027) * 9 * S;
 const TRENCH_X = y => W * 0.83 + Math.sin(y * 0.007 + 0.5) * W * 0.022 + Math.sin(y * 0.023) * 8 * S;
 const TRENCH_W = y => W * 0.045 + Math.sin(y * 0.015) * 6 * S;
-const FLOOR_K = [0.84, 0.84, 0.84]; // one flat sand floor; how big it looks from above (deeper = smaller, toward the centre)
+const FLOOR_K = [0.74, 0.74, 0.74]; // one flat sand floor; how big it looks from above (deeper = smaller, toward the centre)
 const floorAt = (x, y, k) => [W / 2 + (x - W / 2) * k, H / 2 + (y - H / 2) * k];
 function floorDepth(x, y) { return 0; } // all sand, one depth (the shelves and trench are kept in git history: commit 28b7221)
 function drawBackground() {
@@ -2896,7 +2896,7 @@ function drawEnvTest() {
     const kf2 = FLOOR_K[0], step = 24 * S; // grout running down the walls, from the edge to the floor, every tile
     for (let x = 0; x <= W; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(W / 2 + (x - W / 2) * kf2, H / 2 - H / 2 * kf2); ctx.moveTo(x, H); ctx.lineTo(W / 2 + (x - W / 2) * kf2, H / 2 + H / 2 * kf2); ctx.stroke(); }
     for (let y = 0; y <= H; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W / 2 - W / 2 * kf2, H / 2 + (y - H / 2) * kf2); ctx.moveTo(W, y); ctx.lineTo(W / 2 + W / 2 * kf2, H / 2 + (y - H / 2) * kf2); ctx.stroke(); }
-    for (let z = 0.25; z < SAND_D; z += 0.25) { const k = 1 + (kf2 - 1) * z / SAND_D, x0 = W / 2 * (1 - k), y0 = H / 2 * (1 - k); ctx.strokeRect(x0, y0, W - 2 * x0, H - 2 * y0); }
+    for (let z = SAND_D / 16; z < SAND_D; z += SAND_D / 16) { const k = 1 + (kf2 - 1) * z / SAND_D, x0 = W / 2 * (1 - k), y0 = H / 2 * (1 - k); ctx.strokeRect(x0, y0, W - 2 * x0, H - 2 * y0); }
     ctx.restore();
     // the coping: a white stone edge round the top of the pool
     ctx.strokeStyle = '#f4f1ea'; ctx.lineWidth = 7 * S; ctx.strokeRect(3.5 * S, 3.5 * S, W - 7 * S, H - 7 * S); }
@@ -2906,8 +2906,8 @@ function drawEnvTest() {
   // the walls show DEPTH: the screen edge is the water surface (0 m), the edge of the sand is the bottom (SAND_D m);
   // a line round the box at every half metre of depth, numbered on all four walls
   const cx = W / 2, cy = H / 2;
-  for (let z = 0; z <= SAND_D + 1e-6; z += 0.5) {
-    const k = 1 + (kf - 1) * z / SAND_D, x0 = cx - cx * k, y0 = cy - cy * k, whole = Number.isInteger(z);
+  for (let z = 0; z <= SAND_D + 1e-6; z += 1) {
+    const k = 1 + (kf - 1) * z / SAND_D, x0 = cx - cx * k, y0 = cy - cy * k, whole = z % 5 === 0; // a line every metre, bold and numbered every 5 m
     if (z > 0 && z < SAND_D) { ctx.strokeStyle = whole ? 'rgba(10,40,90,.75)' : 'rgba(10,40,90,.3)'; ctx.lineWidth = (whole ? 2.4 : 1.2) * S; ctx.strokeRect(x0, y0, W - 2 * x0, H - 2 * y0); }
     if (whole) {
       // painted depth markers, like the numbers on a pool wall: dark blue on a white tile
