@@ -114,6 +114,7 @@ select{background:#10152b;border:1px solid var(--line);border-radius:8px;padding
         <div class="field"><label for="sFire">Fire rate</label><select id="sFire"><option value="1.5">1.5 per second</option><option value="3">3 per second</option><option value="6">6 per second</option><option value="9">9 per second</option><option value="12">12 per second</option></select></div>
         <div class="field"><label for="sVolume">Sound volume</label><input id="sVolume" type="range" min="0" max="1" step="0.05"></div>
         <div class="field check"><input id="sMusic" type="checkbox"><label for="sMusic">Music</label></div>
+        <div class="field"><label for="sMusicStyle">Music style</label><select id="sMusicStyle"><option value="sweet">Sweet vibes · music box, soft piano</option><option value="festival">Festival · taiko drums, koto</option></select></div>
         <div class="field check"><input id="sBounce" type="checkbox"><label for="sBounce">Bullets bounce off walls (off: they sink to the sand)</label></div>
         <div class="field check"><input id="sPanel" type="checkbox"><label for="sPanel">Show bank panel</label></div>
         <div class="field check"><input id="sEnvTest" type="checkbox"><label for="sEnvTest">Environment test: no fish, free shots, depth labels and shot rings (also: add ?test to the address)</label></div>
@@ -290,7 +291,7 @@ const DIFF = {easy: 1.02, normal: 1.0, hard: 0.97};
 const TARGET = {easy: 0.995, normal: 0.975, hard: 0.945};
 
 // ================= SETTINGS =================
-const DEFAULTS = {players: 6, addAmount: 1000, diff: 'normal', density: 'normal', speed: 'normal', boss: 1, fire: 6, volume: 0.6, sound: true, music: true, bounce: false, panel: false, envTest: true, dive: 0.5, seatInput: Array(10).fill('auto'), rev: 4};
+const DEFAULTS = {players: 6, addAmount: 1000, diff: 'normal', density: 'normal', speed: 'normal', boss: 1, fire: 6, volume: 0.6, sound: true, music: true, musicStyle: 'sweet', bounce: false, panel: false, envTest: true, dive: 0.5, seatInput: Array(10).fill('auto'), rev: 4};
 let settings = structuredClone(DEFAULTS);
 try {
   // the trench game keeps its own settings, so the saved Japanese versions (which use peacockreef.v2) are never changed;
@@ -1096,6 +1097,88 @@ function musicStep(t) {
   if (sec === 'build' && s % 4 === 0 && bar % 2 === 1) { const d = [7, 8, 9, 8][s / 4]; shinobue(t, nt(d, 74), beat * 0.9, 0.05 * night, s === 8); }
   music.step++; if (music.step % 16 === 0) music.bar++;
 }
+// ================= SWEET VIBES (the default music style) =================
+// Four original, gentle songs in major keys, 76-86 bpm: a music box singing the tune, soft electric piano chords, a
+// warm pad, a round sine bass, a soft kick, finger snaps and a quiet shaker, with echo and a big soft room. The same
+// 16-bar cycle as the festival songs (intro, build, drop); boss waves get fuller, night scenes drop the drums.
+// Its own seeded numbers only (never Math.random); never runs in the lab. Settings: Music style.
+const MAJ = [0, 2, 4, 7, 9]; // major pentatonic: always sweet, never a wrong note
+const majNote = (deg, base) => { const n = MAJ.length, o = Math.floor(deg / n), d = ((deg % n) + n) % n; return base + MAJ[d] + 12 * o; };
+// chords: [root semitone above the key, quality] (M major, m minor); mel: [step in 4 bars, pentatonic degree, length in steps]
+const SWEET = [
+  {name: 'Lantern Glow', bpm: 80, key: 60, chords: [[0, 'M'], [9, 'm'], [5, 'M'], [7, 'M']],
+   mel: [[0, 4, 4], [4, 3, 2], [6, 2, 2], [8, 3, 6], [16, 2, 2], [18, 3, 2], [20, 4, 4], [24, 5, 8], [32, 6, 4], [36, 5, 2], [38, 4, 2], [40, 3, 6], [48, 2, 4], [52, 1, 4], [56, 2, 8]]},
+  {name: 'Petal Drift', bpm: 76, key: 65, chords: [[0, 'M'], [7, 'M'], [9, 'm'], [5, 'M']],
+   mel: [[0, 2, 6], [6, 3, 2], [8, 4, 8], [16, 5, 4], [20, 4, 4], [24, 3, 8], [32, 2, 4], [36, 3, 4], [40, 4, 4], [44, 6, 4], [48, 5, 12], [60, 4, 4]]},
+  {name: 'Sunny Shallows', bpm: 86, key: 62, chords: [[0, 'M'], [5, 'M'], [9, 'm'], [7, 'M']],
+   mel: [[0, 5, 2], [2, 4, 2], [4, 5, 4], [8, 7, 4], [12, 6, 4], [16, 5, 2], [18, 4, 2], [20, 3, 4], [24, 4, 8], [32, 5, 2], [34, 4, 2], [36, 5, 4], [40, 8, 4], [44, 7, 4], [48, 6, 8], [56, 5, 8]]},
+  {name: 'Moon Pond', bpm: 78, key: 67, chords: [[0, 'M'], [4, 'm'], [5, 'M'], [2, 'm']],
+   mel: [[0, 3, 8], [8, 4, 4], [12, 5, 4], [16, 4, 8], [24, 2, 8], [32, 3, 4], [36, 4, 4], [40, 6, 8], [48, 5, 4], [52, 4, 4], [56, 3, 8]]},
+];
+const chordTones = (root, q) => [root, root + (q === 'm' ? 3 : 4), root + 7, root + (q === 'm' ? 10 : 11)]; // soft 7th chords
+function musicBox(t, midi, vol) { // a tiny tine: sine plus a quiet bell partial, long gentle decay, into echo and room
+  const hz = midiHz(midi), o = actx.createOscillator(), o2 = actx.createOscillator(), g = actx.createGain(), g2 = actx.createGain();
+  o.type = 'sine'; o2.type = 'sine'; o.frequency.value = hz; o2.frequency.value = hz * 4.02; g2.gain.value = 0.12;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
+  o.connect(g); o2.connect(g2); g2.connect(g); out(g, 0.45, 0.35); o.start(t); o2.start(t); o.stop(t + 1.7); o2.stop(t + 1.7);
+}
+function ePiano(t, midis, dur, vol) { // soft electric piano: sine with a little bark, rounded off
+  for (const m of midis) {
+    const hz = midiHz(m), o = actx.createOscillator(), mod = actx.createOscillator(), mg = actx.createGain(), g = actx.createGain(), f = actx.createBiquadFilter();
+    o.type = 'sine'; o.frequency.value = hz; mod.type = 'sine'; mod.frequency.value = hz * 2; mg.gain.setValueAtTime(hz * 0.6, t); mg.gain.exponentialRampToValueAtTime(hz * 0.05, t + 0.4);
+    mod.connect(mg); mg.connect(o.frequency); f.type = 'lowpass'; f.frequency.value = 2200;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(vol * 0.4, t + 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f); f.connect(g); out(g, 0.3, 0.08); o.start(t); mod.start(t); o.stop(t + dur + 0.05); mod.stop(t + dur + 0.05);
+  }
+}
+function warmPad(t, midis, dur, vol) { // slow swell of detuned triangles behind everything
+  const g = actx.createGain(), f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.35); g.gain.linearRampToValueAtTime(vol * 0.8, t + dur * 0.8); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  for (const m of midis) for (const dt of [-6, 6]) { const o = actx.createOscillator(); o.type = 'triangle'; o.frequency.value = midiHz(m); o.detune.value = dt; o.connect(f); o.start(t); o.stop(t + dur + 0.05); }
+  f.connect(g); out(g, 0.5, 0);
+}
+function softBass(t, midi, dur, vol) {
+  const o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine'; o.frequency.value = midiHz(midi);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(vol * 0.5, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); out(g, 0, 0); o.start(t); o.stop(t + dur + 0.05);
+}
+function softKick(t, vol) {
+  const o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.12);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3); o.connect(g); out(g, 0, 0); o.start(t); o.stop(t + 0.32);
+}
+function snap(t, vol) { noise(t, 0.06, vol, 2400, 'bandpass', 0.35, 3); }
+function shaker(t, vol) { noise(t, 0.05, vol, 7000, 'highpass', 0.1); }
+function sweetStep(t) {
+  if (music.step % 256 === 0 || !music.sweet) {
+    const w = Math.max(0, (director.wave || 1) - 1), sg = SWEET[Math.floor(w / 3) % SWEET.length];
+    if (sg !== music.sweet) { music.sweet = sg; music.bpm = sg.bpm; if (music.dl) music.dl.delayTime.setValueAtTime((60 / sg.bpm) * 0.75, t); }
+  }
+  const S2 = music.sweet, K = S2.key, mood = musicMood(), s = music.step % 16, bar = music.bar, beat = 60 / music.bpm, st = beat / 4;
+  const sec = mood === 'boss' ? 'drop' : mood === 'night' ? 'intro' : (bar % 16 < 4 ? 'intro' : bar % 16 < 8 ? 'build' : 'drop');
+  const ci = Math.floor(bar / 2) % 4, [cr, cq] = S2.chords[ci], root = K + cr, tones = chordTones(root, cq), night = mood === 'night' ? 0.7 : 1;
+  if (s === 0 && bar % 2 === 0) warmPad(t, tones.map(m => m - 12), beat * 8, 0.035 * night);
+  // piano: a gentle chord on 1, a softer push on the "and" of 2 and on 3 once the song is moving
+  if (s === 0) ePiano(t, tones, beat * 2.5, 0.05 * night);
+  if (sec !== 'intro' && (s === 6 || s === 10)) ePiano(t, tones.slice(1), beat * 1.2, 0.03);
+  // bass: root on 1, fifth on 3, a little walk into the next chord at the end of every 2nd bar
+  if (sec !== 'intro') {
+    if (s === 0) softBass(t, root - 24, beat * 1.8, 0.22);
+    if (s === 8) softBass(t, root - 17, beat * 1.4, 0.16);
+    if (bar % 2 === 1 && s === 14) { const nr = K + S2.chords[(ci + 1) % 4][0]; softBass(t, nr - 25, st * 2, 0.14); }
+  }
+  // drums: soft and round; none at night
+  if (mood !== 'night') {
+    if (sec === 'drop') { if (s === 0 || s === 10) softKick(t, mood === 'boss' ? 0.5 : 0.38); if (s === 4 || s === 12) snap(t, 0.12); if (s % 2 === 0) shaker(t, s % 4 === 2 ? 0.035 : 0.02); }
+    else if (sec === 'build') { if (s === 0) softKick(t, 0.28); if (s === 12) snap(t, 0.08); if (s % 4 === 2) shaker(t, 0.02); }
+    if (mood === 'boss' && (s === 6 || s === 14)) softKick(t, 0.3);
+  }
+  // the music box: sparkles in the intro, the tune in the build and drop
+  const hs = (bar % 4) * 16 + s, h = S2.mel.find(x => x[0] === hs);
+  if (sec === 'intro') { if (s % 4 === 0 && bar % 2 === 0) musicBox(t, majNote([4, 6, 5, 7][s / 4], K + 12), 0.05 * night); }
+  else if (h) { musicBox(t, majNote(h[1], K + 12), sec === 'drop' ? 0.09 : 0.07); if (h[2] >= 6) musicBox(t + st * 3, majNote(h[1] + 2, K + 12), 0.035); }
+  if (s === 0 && bar % 8 === 0) bell(t, K + 24, 0.05 * night);
+  music.step++; if (music.step % 16 === 0) music.bar++;
+}
 function musicTick() {
   if (!actx || actx.state !== 'running' || !settings.sound || !settings.music || paused || document.hidden) { music.next = 0; if (music.engine) music.engine.gain.setTargetAtTime(0, actx.currentTime, 0.2); return; }
   if (!music.gain) musicSetup();
@@ -1103,7 +1186,7 @@ function musicTick() {
   const stepLen = 60 / music.bpm / 4, now = actx.currentTime;
   // schedule a full second ahead, so a busy moment on screen (lots of shooting) never leaves the song without notes
   if (music.next < now) music.next = now + 0.05;
-  while (music.next < now + 1.0) { musicStep(music.next); music.next += stepLen; }
+  while (music.next < now + 1.0) { (settings.musicStyle === 'festival' ? musicStep : sweetStep)(music.next); music.next += 60 / music.bpm / 4; }
 }
 if (window.AudioContext || window.webkitAudioContext) music.timer = setInterval(musicTick, 80);
 
@@ -3726,6 +3809,7 @@ bind('#sBoss', 'boss', Number);
 bind('#sFire', 'fire', Number);
 bind('#sVolume', 'volume', Number, applyVolume);
 bind('#sMusic', 'music', Boolean);
+bind('#sMusicStyle', 'musicStyle', String, () => { music.step = 0; music.bar = 0; music.song = null; music.sweet = null; });
 bind('#sBounce', 'bounce', Boolean);
 bind('#sPanel', 'panel', Boolean);
 bind('#sEnvTest', 'envTest', Boolean, () => { fish.length = 0; });
