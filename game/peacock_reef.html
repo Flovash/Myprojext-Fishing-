@@ -362,7 +362,10 @@ function resize() {
 // It uses its own seeded random (pondRng), never Math.random, so the player lab's seeded nights stay the same.
 function pondRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const pondHash = n => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); };
-let lilyPads = [], chips = [], diveTag = -9; // chips: rock dust where a shot glances off a trench wall (drawing only)
+let lilyPads = [], chips = [], diveTag = -9, trail = [], landings = []; // landings: spent rounds settling on the sand // trail: bubbles left in the water by rounds (drawing only)
+const AIR_MUL = 1.3, WATER_MUL0 = 0.8, WATER_MUL1 = 0.55;
+const bulletAirDist = () => Math.min(W, H) * 0.6 * (0.55 - 0.5 * (settings.dive ?? 0.5));
+function bulletSpeedMul(b) { const ad = bulletAirDist(); return b.dist < ad ? AIR_MUL : WATER_MUL1 + (WATER_MUL0 - WATER_MUL1) * Math.exp(-(b.dist - ad) / (Math.min(W, H) * 0.09)); } // chips: rock dust where a shot glances off a trench wall (drawing only)
 // THE SEA FLOOR: three shelves stepping down from left to right, and the trench, a crack in the deepest one.
 // floorDepth: 0 shallow shelf (left), 1 lower shelf (middle), 2 deep shelf (right), 3 inside the trench. Drawing only.
 const SHELF1 = y => W / 3 + Math.sin(y * 0.012) * 18 * S + Math.sin(y * 0.031 + 1) * 8 * S;
@@ -383,18 +386,24 @@ function drawBackground() {
   const wall = 78 * S; // width of the near cliff tops on the left and right
   const GLOW = ['40,224,255', '155,92,255', '57,255,160', '255,63,164'];
   // each shelf: its own water colour (deeper = darker, colder), then texture
-  const SHELF_COL = [['#3b9cc0', '#2b7fa6'], ['#1c5f88', '#174f75'], ['#0d3556', '#0a2a46']];
+  const SHELF_COL = [['#9cc3b0', '#86b1a2'], ['#5b8c92', '#4d7b84'], ['#2e5468', '#264759']]; // sand seen through ever more water
   const shelfPath = (k) => { b.beginPath(); const xa = y => k === 0 ? -5 : k === 1 ? SHELF1(y) : SHELF2(y), xb = y => k === 0 ? SHELF1(y) : k === 1 ? SHELF2(y) : W + 5;
     b.moveTo(xa(0), -5); for (let y = 0; y <= H + 8; y += 8) b.lineTo(xa(y), y); for (let y = H + 8; y >= -8; y -= 8) b.lineTo(xb(y), y); b.closePath(); };
   for (let k = 0; k < 3; k++) {
     const g = b.createLinearGradient(0, 0, 0, H); g.addColorStop(0, SHELF_COL[k][0]); g.addColorStop(0.5, SHELF_COL[k][1]); g.addColorStop(1, SHELF_COL[k][0]);
     b.fillStyle = g; shelfPath(k); b.fill();
   }
+  // sand grains: fine light and dark specks over every shelf
+  for (let i = 0; i < 9000; i++) {
+    const x = rr(0, W), y = rr(0, H), fd = floorDepth(x, y); if (fd === 3) continue;
+    b.fillStyle = R() < 0.5 ? `rgba(255,245,215,${[0.22, 0.12, 0.06][fd]})` : `rgba(40,50,40,${[0.18, 0.12, 0.08][fd]})`;
+    b.fillRect(x, y, rr(0.8, 1.8) * S, rr(0.8, 1.8) * S);
+  }
   // sand ripples on the shallow shelf, fading on the lower ones
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 260; i++) {
     const y0 = rr(0, H), x0 = rr(0, W), fd = floorDepth(x0, y0); if (fd === 3) continue;
     const len = rr(30, 90) * S, pts = []; for (let j = 0; j <= 6; j++) pts.push([x0 + len * j / 6, y0 + Math.sin(j * 1.1 + i) * 4 * S]);
-    brush(pts, rr(1, 2.2) * S, `rgba(200,240,255,${[0.16, 0.08, 0.04][fd]})`, 'both', b);
+    brush(pts, rr(1, 2.2) * S, `rgba(255,248,225,${[0.3, 0.16, 0.08][fd]})`, 'both', b); const shd = pts.map(([x, y]) => [x, y + 2 * S]); brush(shd, rr(0.8, 1.6) * S, `rgba(40,60,50,${[0.2, 0.12, 0.06][fd]})`, 'both', b);
   }
   // rocks and boulders, bright on the shallow shelf, dim in the deep
   for (let i = 0; i < 220; i++) {
@@ -534,7 +543,7 @@ function gunshot(pan) {
   burst(0.038, 0.012, 0.06, 'bandpass', 3600, 5, (k % 4) * 0.07);
 }
 function sfx(name, pan) {
-  const now = performance.now(), gap = {shoot: 45, hit: 40, catch: 60, coin: 50, bet: 40}[name] || 0;
+  const now = performance.now(), gap = {shoot: 45, hit: 40, catch: 60, coin: 50, bet: 40, thud: 70}[name] || 0;
   if (lastSound[name] && now - lastSound[name] < gap) return;
   lastSound[name] = now;
   if (name === 'shoot') gunshot(pan);
@@ -551,6 +560,7 @@ function sfx(name, pan) {
   else if (name === 'lost') tone(300, 0.3, 'sawtooth', 0.04, 120);
   else if (name === 'zap') [1500, 900, 1800, 700].forEach((f, i) => tone(f, 0.06, 'square', 0.05, 0, i * 0.04));
   else if (name === 'boom') tone(120, 0.5, 'sawtooth', 0.08, 40);
+  else if (name === 'thud') { tone(95, 0.22, 'sine', 0.09, 36); tone(180, 0.06, 'triangle', 0.03, 80); } // a round thumping into the sand
 }
 
 // ================= MUSIC =================
@@ -903,12 +913,12 @@ function seatPay(seat, n, kind) { if (!seats.includes(seat) || !(n > 0)) return;
 function shoot(s) {
   const free = !running;
   if (!free && s.points <= 0) return;
-  if (bullets.filter(b => b.seat === s).length >= 48) return;
+  if (bullets.filter(b => b.seat === s).length >= 72) return; // rounds are slower underwater, so more are out at once
   const bet = free ? 0 : Math.min(s.bet, s.points);
   s.points -= bet; if (!free) bookWager('gun', bet);
   const lvl = Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet))));
   const a = s.normal + s.off, p = pivot(s), bl = (40 + lvl * 4) * S, sp = 760 * S;
-  bullets.push({x: p.x + Math.cos(a) * bl, y: p.y + Math.sin(a) * bl, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, seat: s, bet, bounces: settings.bounce ? 3 : 0, life: 4, lvl});
+  bullets.push({x: p.x + Math.cos(a) * bl, y: p.y + Math.sin(a) * bl, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, seat: s, bet, bounces: settings.bounce ? 3 : 0, life: 4, lvl, dist: 0, age: 0, sx: p.x + Math.cos(a) * bl, sy: p.y + Math.sin(a) * bl});
   s.cool = 1 / settings.fire; s.recoil = 1; s.lastShot = time;
   sfx('shoot', (p.x / W) * 2 - 1);
 }
@@ -2110,7 +2120,11 @@ function update(dt) {
 
   for (const b of bullets) {
     const px = b.x, py = b.y;
-    b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+    // a real round: fast through the air, then water drag. It slows hard right after it enters and settles at a steady
+    // slower speed. Range is by distance, the same 3040*S as the old 4 s at full speed, so a shot covers the same ground.
+    const m = bulletSpeedMul(b), stepD = Math.hypot(b.vx, b.vy) * dt * m;
+    b.x += b.vx * dt * m; b.y += b.vy * dt * m; b.dist += stepD; b.age += dt;
+    if (b.dist >= 4 * 760 * S || b.age > 12) { b.life = 0; if (landings.length < 80) landings.push({x: b.x, y: b.y, t0: time, a: Math.atan2(b.vy, b.vx), fd: floorDepth(b.x, b.y), lvl: b.lvl}); if (floorDepth(b.x, b.y) < 3) sfx('thud'); } // spent: it hits the sand
     if (b.x < 0 || b.x > W) { if (b.bounces-- > 0) { b.vx = -b.vx; b.x = clamp(b.x, 0, W); if (chips.length < 60) chips.push({x: b.x, y: b.y, t0: time, c: b.seat.color}); } else b.life = 0; }
     if (b.y < 0 || b.y > H) { if (b.bounces-- > 0) { b.vy = -b.vy; b.y = clamp(b.y, 0, H); if (chips.length < 60) chips.push({x: b.x, y: b.y, t0: time, c: b.seat.color}); } else b.life = 0; }
     if (b.life <= 0) continue;
@@ -2763,48 +2777,75 @@ function drawScene() {
       ctx.fillStyle = `rgba(240,250,255,${0.9 * (1 - k)})`;
       for (let i = 0; i < 8; i++) { const a2 = i / 8 * TAU + pondHash(i + Math.floor(c.x)) * 0.6, d = (3 + k * 18) * S, r2 = (2.6 - k * 1.6) * S * (1 + Math.sin(k * PI)); ell(c.x + Math.cos(a2) * d, c.y + Math.sin(a2) * d, r2, r2); ctx.fill(); }
       ctx.fillStyle = `rgba(255,255,255,${0.6 * (1 - k)})`; ell(c.x, c.y, (6 - k * 4) * S, (6 - k * 4) * S); ctx.fill();
+      if (c.ux != null) { // the pocket of air the round punches into the water, collapsing
+        ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(Math.atan2(c.uy, c.ux)); ctx.fillStyle = `rgba(225,245,255,${0.55 * (1 - k)})`;
+        ell(14 * S * (1 - k * 0.6), 0, 16 * S * (1 - k * 0.7), 4.5 * S * (1 - k)); ctx.fill(); ctx.restore();
+      }
       continue;
     }
     ctx.fillStyle = `rgba(150,170,200,${0.5 * (1 - k)})`;
     for (let i = 0; i < 6; i++) { const a = pondHash(i + Math.floor(c.x) * 0.31 + Math.floor(c.y)) * TAU, d = (4 + k * 22) * S * (0.6 + 0.6 * pondHash(i * 7)); ell(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, (3 + k * 5) * S, (3 + k * 5) * S); ctx.fill(); }
     ctx.fillStyle = `rgba(255,230,150,${1 - k})`; for (let i = 0; i < 5; i++) { const a = pondHash(i * 3 + Math.floor(c.y) * 0.7) * TAU, d = k * 30 * S; ell(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, 1.4 * S, 1.4 * S); ctx.fill(); }
   }
+  // spent rounds landing on the sand: a puff of sand, a little dent, and the round lying there before the sand covers it
+  landings = landings.filter(l => time - l.t0 < 4);
+  for (const l of landings) {
+    if (l.fd === 3) continue; // fell into the trench: gone into the dark
+    const k = (time - l.t0) / 4, dim = [1, 0.7, 0.45][l.fd], pk = clamp((time - l.t0) / 0.7, 0, 1);
+    if (pk < 1) { // the thump: a ring of shock running out through the sand
+      ctx.strokeStyle = `rgba(255,240,205,${0.6 * (1 - pk) * dim})`; ctx.lineWidth = 2.2 * S * (1 - pk); ell(l.x, l.y, (5 + pk * 30) * S, (4 + pk * 26) * S); ctx.stroke();
+    }
+    if (pk < 1) { // the puff
+      ctx.fillStyle = `rgba(225,205,160,${0.45 * (1 - pk) * dim})`;
+      for (let i = 0; i < 7; i++) { const a2 = i / 7 * TAU + pondHash(i + Math.floor(l.x)) * 0.8, d = pk * 16 * S, r2 = (4 + pk * 9) * S; ell(l.x + Math.cos(a2) * d, l.y + Math.sin(a2) * d, r2, r2 * 0.8); ctx.fill(); }
+    }
+    ctx.fillStyle = `rgba(30,40,35,${0.35 * (1 - k) * dim})`; ell(l.x, l.y, 7 * S, 5 * S); ctx.fill(); // the dent
+    ctx.fillStyle = `rgba(250,240,210,${0.35 * (1 - k) * dim})`; ell(l.x - 1.5 * S, l.y - 1.5 * S, 6 * S, 4 * S); ctx.fill();
+    ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.a + 0.6); ctx.globalAlpha = (1 - k) * dim; // the round itself
+    ctx.fillStyle = '#c9a03a'; rr(-4 * S, -1.6 * S, 8 * S, 3.2 * S, 1.6 * S); ctx.fill(); ctx.fillStyle = '#7a5a1a'; rr(-4 * S, -1.6 * S, 2.4 * S, 3.2 * S, 1 * S); ctx.fill();
+    ctx.restore();
+  }
+  // bubbles the rounds left behind: they stay where they were made and rise toward us, growing and fading
+  trail = trail.filter(q => time - q.t0 < 1.1);
+  for (const q of trail) { const k = (time - q.t0) / 1.1, r = q.r * (1 + k * 1.3); ctx.strokeStyle = `rgba(210,240,255,${0.55 * (1 - k)})`; ctx.lineWidth = 1 * S; ell(q.x + q.dx * k, q.y + q.dy * k, r, r); ctx.stroke(); }
   for (const b of bullets) {
-    // FIRED DOWN FROM ABOVE. Drawing only (where the round is and what it hits are unchanged):
-    // it leaves the muzzle big (close to us), and shrinks the further it travels (falling away from us); while it is
-    // still in the air its shadow on the water lies off to one side and slides in under it; where they meet it hits the
-    // water with a splash, and from then on it is underwater: bluer, dimmer, trailing bubbles.
+    // FIRED DOWN FROM ABOVE, INTO THE WATER. Size, shadow, streak and bubbles are drawing only; the motion is in update().
     const sp2 = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / sp2, uy = b.vy / sp2;
-    const tr = (4 - b.life) * 760 * S, D = Math.min(W, H) * 0.6;           // how far it has come
-    const dv = settings.dive ?? 0.5;                                       // shot angle: 0 skims far, 1 drops straight down
-    const air = 1 - clamp(tr / (D * (0.55 - 0.5 * dv)), 0, 1);             // 1 at the muzzle .. 0 at the water
-    // once in the water it sinks to the floor below: smaller over each lower shelf, tiny once it drops into the trench.
-    // It never climbs back up (a shot that bounces out of the trench stays deep).
+    const tr = b.dist, D = Math.min(W, H) * 0.6, dv = settings.dive ?? 0.5, ad = bulletAirDist();
+    const air = ad > 0 ? 1 - clamp(tr / ad, 0, 1) : 0;                      // 1 at the muzzle .. 0 at the water
     const fdNow = floorDepth(b.x, b.y), FS = [1, 0.74, 0.54, 0.3].map(v => Math.max(0.14, 1 - (1 - v) * (0.5 + dv)) * (1 - dv * 0.25));
-    if (air <= 0) { if (fdNow > (b.fd || 0)) { if (fdNow === 3 && chips.length < 60) chips.push({x: b.x, y: b.y, t0: time, c: b.seat.color, drop: true}); b.fd = fdNow; } }
-    else b.fd = Math.min(fdNow, 2);
+    if (air <= 0) {
+      if (!b.wet) { b.wet = true; b.ex = b.x; b.ey = b.y; b.wetT = time; b.lastTr = tr; if (chips.length < 60) chips.push({x: b.x, y: b.y, t0: time, c: b.seat.color, splash: true, ux, uy}); }
+      if (fdNow > (b.fd || 0)) { if (fdNow === 3 && chips.length < 60) chips.push({x: b.x, y: b.y, t0: time, c: b.seat.color, drop: true}); b.fd = fdNow; }
+    } else b.fd = Math.min(fdNow, 2);
     const target = FS[b.fd || 0]; b.vs = b.vs == null || air > 0 ? target : b.vs + (target - b.vs) * 0.35;
-    const sc = (air > 0 ? b.vs + (1.8 - b.vs) * air : b.vs) * (1 - dv * 0.35 * clamp(tr / D, 0, 1)), dep = (b.fd || 0) / 3; // steeper: shrinks faster
-    const a = Math.atan2(b.vy, b.vx), len = (14 + b.lvl * 2) * S * sc, wd = (5 + b.lvl * 0.8) * S * sc;
-    const fresh = b.bounces === (settings.bounce ? 3 : 0);
-    if (air > 0) {
-      // streak from the muzzle: wide at the gun, thin at the round, like a line going down into the picture
-      if (fresh) {
-        const sx = b.x - ux * tr, sy = b.y - uy * tr, nx = -uy, ny = ux, w0 = (9 + b.lvl) * S * air, w1 = wd * 0.35;
-        const g = ctx.createLinearGradient(sx, sy, b.x, b.y); g.addColorStop(0, `rgba(255,245,210,${0.5 * air})`); g.addColorStop(1, 'rgba(255,245,210,.05)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(sx + nx * w0, sy + ny * w0); ctx.lineTo(b.x + nx * w1, b.y + ny * w1); ctx.lineTo(b.x - nx * w1, b.y - ny * w1); ctx.lineTo(sx - nx * w0, sy - ny * w0); ctx.closePath(); ctx.fill();
-      }
-      // its shadow on the water, far off while high, closing in as it drops
+    const sc = (air > 0 ? b.vs + (1.8 - b.vs) * air : b.vs) * (1 - dv * 0.35 * clamp(tr / D, 0, 1)), dep = (b.fd || 0) / 3;
+    const m = bulletSpeedMul(b), slow = clamp((WATER_MUL0 - m) / (WATER_MUL0 - WATER_MUL1), 0, 1); // 0 just in .. 1 settled
+    let a = Math.atan2(b.vy, b.vx);
+    const len = (14 + b.lvl * 2) * S * sc, wd = (5 + b.lvl * 0.8) * S * sc;
+    // the line through the air from the muzzle: to the round while it flies, then to where it went in, fading out
+    const fresh = b.bounces === (settings.bounce ? 3 : 0), airFade = b.wet ? 1 - clamp((time - b.wetT) / 0.25, 0, 1) : 1;
+    if (fresh && airFade > 0 && b.sx != null) {
+      const exx = b.wet ? b.ex : b.x, eyy = b.wet ? b.ey : b.y, nx = -uy, ny = ux, w0 = (9 + b.lvl) * S * Math.max(air, 0.25), w1 = b.wet ? 1.2 * S : wd * 0.35;
+      const g = ctx.createLinearGradient(b.sx, b.sy, exx, eyy); g.addColorStop(0, `rgba(255,245,210,${0.5 * airFade})`); g.addColorStop(1, `rgba(255,245,210,${0.12 * airFade})`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(b.sx + nx * w0, b.sy + ny * w0); ctx.lineTo(exx + nx * w1, eyy + ny * w1); ctx.lineTo(exx - nx * w1, eyy - ny * w1); ctx.lineTo(b.sx - nx * w0, b.sy - ny * w0); ctx.closePath(); ctx.fill();
+    }
+    if (air > 0) { // its shadow on the water, off to the side while high, closing in as it drops
       const so = air * 60 * S * (1 - dv * 0.5);
       ctx.save(); ctx.translate(b.x + so * 0.55, b.y + so); ctx.rotate(a); ctx.fillStyle = `rgba(0,6,18,${0.45 - air * 0.25})`;
       const sl = (14 + b.lvl * 2) * S * 0.6, sw = (5 + b.lvl * 0.8) * S * 0.6; rr(-sl / 2, -sw / 2, sl, sw, sw / 2); ctx.fill(); ctx.restore();
-    } else if (!b.wet) { b.wet = true; if (chips.length < 60) chips.push({x: b.x, y: b.y, t0: time, c: b.seat.color, splash: true}); }
-    if (b.wet) { // bubbles behind it underwater
-      ctx.fillStyle = `rgba(200,235,255,${0.5 - dep * 0.25})`;
-      for (let i = 1; i <= 5; i++) { const d = i * 9 * S * sc, wob = Math.sin(time * 20 + i * 2.1 + b.x * 0.05) * 2.5 * S; ell(b.x - ux * d - uy * wob, b.y - uy * d + ux * wob, (2.2 - i * 0.3) * S * sc, (2.2 - i * 0.3) * S * sc); ctx.fill(); }
+    }
+    if (b.wet) {
+      // leave bubbles in the water every few pixels
+      while (tr - b.lastTr > 11 * S && trail.length < 500) { b.lastTr += 11 * S; const h1 = pondHash(b.lastTr * 0.37 + b.sx), h2 = pondHash(b.lastTr * 0.71 + b.sy); trail.push({x: b.x - ux * (tr - b.lastTr) + (h1 - 0.5) * 5 * S, y: b.y - uy * (tr - b.lastTr) + (h2 - 0.5) * 5 * S, t0: time, r: (1 + 1.6 * h1) * S * (1 - dep * 0.4), dx: (h2 - 0.5) * 6 * S, dy: (h1 - 0.5) * 6 * S}); }
+      if (b.lastTr < tr - 11 * S) b.lastTr = tr; // trail full: skip ahead
+      // the air cavity it drags just after going in, shrinking as it slows
+      const cav = (1 - slow) * 34 * S * sc;
+      if (cav > 1) { const g2 = ctx.createLinearGradient(b.x - ux * cav, b.y - uy * cav, b.x, b.y); g2.addColorStop(0, 'rgba(230,248,255,0)'); g2.addColorStop(1, `rgba(230,248,255,${0.55 * (1 - slow)})`); ctx.strokeStyle = g2; ctx.lineWidth = wd * 0.9; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(b.x - ux * cav, b.y - uy * cav); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      a += Math.sin(time * 26 + b.sx * 0.1) * 0.16 * slow; // wobbles a little once the water has it
     }
     ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(a); ctx.globalAlpha = b.wet ? 1 - dep * 0.35 : 1;
-    ctx.shadowColor = b.seat.color; ctx.shadowBlur = 10 * S * sc;
+    ctx.shadowColor = b.seat.color; ctx.shadowBlur = (b.wet ? 6 : 10) * S * sc;
     ctx.fillStyle = b.seat.color; rr(-len / 2, -wd / 2, len, wd, wd / 2); ctx.fill();
     ctx.shadowBlur = 0; ctx.fillStyle = '#fff'; rr(-len / 4, -wd / 5, len / 2, wd / 2.5, wd / 5); ctx.fill();
     if (b.wet) { ctx.fillStyle = `rgba(10,50,100,${0.2 + dep * 0.4})`; rr(-len / 2, -wd / 2, len, wd, wd / 2); ctx.fill(); }
