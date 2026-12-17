@@ -397,6 +397,10 @@ const ANG_MAX = 88;
 const cornerM = s => { const p = pivot(s); return Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(([x, y]) => Math.hypot(x - p.x, y - p.y))) / (PX_M * S); };
 const angMin = s => Math.atan((TLV_H[3] + SAND_D) / cornerM(s)) * 180 / PI;
 const gunAng = s => clamp(s.ang ?? 65, angMin(s), ANG_MAX);
+// the barrel as seen from above: tipping it down makes it look shorter (it points away from us) - drawn and fired
+// from the same length, using the gun's shown angle, which swings smoothly toward the set angle
+const barrelFore = s => 0.42 + 0.58 * Math.cos((s.angVis ?? gunAng(s)) * PI / 180);
+const barrelLen = (s, lvl) => 14 + (26 + lvl * 4) * barrelFore(s);
 const shotGeom = s => { const t = Math.tan(gunAng(s) * PI / 180), h = TLV_H[turretLevel(s)], k = PX_M * S; return {air: h / t * k, range: (h + SAND_D) / t * k}; };
 // a round that stops (end of range, or reaching the cliffs at the edge) sinks onto the sand where it is: thud, puff, dent
 function landRound(b) {
@@ -910,7 +914,7 @@ function shoot(s) {
   const bet = free ? 0 : Math.min(s.bet, s.points);
   s.points -= bet; if (!free) bookWager('gun', bet);
   const lvl = Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet))));
-  const a = s.normal + s.off, p = pivot(s), bl = (40 + lvl * 4) * S * turretScale(s), sp = 760 * S; // a raised turret is drawn bigger: the muzzle moves out with it
+  const a = s.normal + s.off, p = pivot(s), bl = barrelLen(s, lvl) * S * turretScale(s), sp = 760 * S; // a raised turret is drawn bigger: the muzzle moves out with it
   bullets.push({x: p.x + Math.cos(a) * bl, y: p.y + Math.sin(a) * bl, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, seat: s, bet, bounces: settings.bounce ? 3 : 0, life: 4, lvl, dist: 0, age: 0, tl: turretLevel(s), dive: clamp((gunAng(s) - 45) / 45, 0, 1), range: shotGeom(s).range, airD: shotGeom(s).air, sx: p.x + Math.cos(a) * bl, sy: p.y + Math.sin(a) * bl});
   s.cool = 1 / settings.fire; s.recoil = 1; s.lastShot = time;
   sfx('shoot', (p.x / W) * 2 - 1);
@@ -2059,6 +2063,7 @@ function update(dt) {
     // turret height: low (wide) -> mid -> high (straight down) -> low
     if (s.mode === 'gun' && edge('tilt')) { s.tlv = (turretLevel(s) + 1) % 4; s.msg = {text: 'Turret ' + TLV_NAME[s.tlv], t: 0}; sfx('bet'); }
     s.prev.tilt = inp.tilt;
+    { const tgt = gunAng(s); if (s.angVis == null) s.angVis = tgt; const before = s.angVis; s.angVis += (tgt - s.angVis) * Math.min(1, dt * 9); if (Math.floor(before / 3) !== Math.floor(s.angVis / 3) && Math.abs(tgt - s.angVis) > 0.3) sfx('bet'); }
     if (s.mode === 'gun' && (inp.angUp || inp.angDn)) { // hold to swing the gun steeper (X) or flatter and further (C)
       s.ang = clamp(gunAng(s) + (inp.angUp ? 1 : -1) * 30 * dt, angMin(s), ANG_MAX);
       s.msg = {text: `Gun ${Math.round(s.ang)}° down · lands ${(shotGeom(s).range / (PX_M * S)).toFixed(1)} m out`, t: 0};
@@ -2441,9 +2446,9 @@ function drawFish(f) {
   ctx.restore();
 }
 // A real-looking mounted machine gun seen from above: armoured shield, receiver with spade grips, ammo box and feed belt,
-// perforated barrel jacket and a muzzle brake. The muzzle sits exactly where shoot() spawns the bullet ((40 + lvl*4) * S).
+// perforated barrel jacket and a muzzle brake. The muzzle sits exactly where shoot() spawns the bullet (barrelLen * S).
 function drawMachineGun(s, lvl, rec) {
-  const u = S, tip = -(40 + lvl * 4) * u, b = rec; // b: recoil pushes the gun back toward the player
+  const u = S, tip = -barrelLen(s, lvl) * u, b = rec; // the barrel shortens as it tips down // b: recoil pushes the gun back toward the player
   const metal = (x0, x1, c0, c1, c2) => { const g = ctx.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, c0); g.addColorStop(0.45, c1); g.addColorStop(1, c2); return g; };
   // ammo box and feed belt (left side)
   ctx.fillStyle = metal(-24 * u, -12 * u, '#3f4d24', '#7d8f4a', '#2e3a1a'); rr(-24 * u, -8 * u + b * 0.3, 12 * u, 17 * u, 1.5 * u); ctx.fill();
@@ -2467,7 +2472,7 @@ function drawMachineGun(s, lvl, rec) {
   ctx.fillStyle = s.color; rr(-7 * u, 7 * u + b, 14 * u, 2 * u, 0.6 * u); ctx.fill(); // player's colour on the grips
   // barrel jacket, bare barrel and muzzle brake, angled DOWN into the trench: seen from above they narrow and darken
   // toward the muzzle (it is further from us). The muzzle still sits where shoot() spawns the bullet.
-  const jy0 = -14 * u, jy1 = jy0 + (tip + 14 * u) * 0.55, tp = y => 1 - (0.12 + 0.5 * clamp((gunAng(s) - 45) / 45, 0, 1)) * clamp((y - jy0) / (tip - jy0), 0, 1);
+  const jy0 = -14 * u, jy1 = jy0 + (tip + 14 * u) * 0.55, tp = y => 1 - (0.12 + 0.5 * clamp(((s.angVis ?? gunAng(s)) - 30) / 60, 0, 1)) * clamp((y - jy0) / (tip - jy0), 0, 1);
   const trap = (y0, y1, w0, w1) => { ctx.beginPath(); ctx.moveTo(-w0 * tp(y0), y0 + b); ctx.lineTo(w0 * tp(y0), y0 + b); ctx.lineTo(w1 * tp(y1), y1 + b); ctx.lineTo(-w1 * tp(y1), y1 + b); ctx.closePath(); };
   ctx.fillStyle = metal(-4.6 * u, 4.6 * u, '#24292e', '#7b858e', '#1c2024'); trap(jy0, jy1, 4.6 * u, 4.6 * u); ctx.fill();
   ctx.fillStyle = '#07090b'; for (let y = jy0 - 3 * u; y > jy1 + 2 * u; y -= 3.6 * u) for (const x of [-2 * u, 2 * u]) { ell(x * tp(y), y + b, 1 * u * tp(y), 1.2 * u * tp(y)); ctx.fill(); }
@@ -2475,6 +2480,7 @@ function drawMachineGun(s, lvl, rec) {
   ctx.fillStyle = metal(-2.4 * u, 2.4 * u, '#30363c', '#b8c1c9', '#262b30'); trap(jy1, tip + 6 * u, 2.4 * u, 2.4 * u); ctx.fill();
   ctx.fillStyle = metal(-4 * u, 4 * u, '#1d2125', '#8a949c', '#181b1f'); trap(tip + 7 * u, tip, 4 * u, 4 * u); ctx.fill();
   ctx.strokeStyle = '#050607'; ctx.lineWidth = 1.2 * u; const w2 = 4 * u * tp(tip); ctx.beginPath(); ctx.moveTo(-w2, tip + 2.5 * u + b); ctx.lineTo(w2, tip + 2.5 * u + b); ctx.moveTo(-w2, tip + 4.8 * u + b); ctx.lineTo(w2, tip + 4.8 * u + b); ctx.stroke();
+  { const av = (s.angVis ?? gunAng(s)) * PI / 180, bw = 2.6 * u * tp(tip); ctx.fillStyle = '#020304'; ell(0, tip + b, bw, Math.max(0.4 * u, bw * Math.sin(av))); ctx.fill(); } // the bore, end-on when steep
   // the downward lean: the barrel's far end falls into shade, and its underside shows as a dark edge
   const sh = ctx.createLinearGradient(0, jy0 + b, 0, tip + b); sh.addColorStop(0, 'rgba(0,4,14,0)'); sh.addColorStop(1, 'rgba(0,4,14,.45)');
   ctx.fillStyle = sh; trap(jy0, tip, 4.6 * u, 4 * u); ctx.fill();
@@ -2786,7 +2792,7 @@ function drawScene() {
     ctx.globalAlpha = 1;
   }
   // rock dust and sparks where a shot glanced off a trench wall
-  chips = chips.filter(c => time - c.t0 < 0.45);
+  chips = chips.filter(c => time - c.t0 < (c.splash ? 1.4 : 0.45));
   for (const c of chips) {
     const k = (time - c.t0) / 0.45;
     if (c.drop) { // falling straight down into the trench: rings closing in on the point as it sinks away from us
@@ -2794,15 +2800,31 @@ function drawScene() {
       ctx.fillStyle = `rgba(0,0,0,${0.5 * (1 - k)})`; ell(c.x, c.y, 10 * S * (1 - k), 10 * S * (1 - k)); ctx.fill();
       continue;
     }
-    if (c.splash) { // the round punching into the water: a white ring, a burst of drops, a flash of foam
-      ctx.strokeStyle = `rgba(220,245,255,${0.8 * (1 - k)})`; ctx.lineWidth = (3 - k * 2) * S; ell(c.x, c.y, (4 + k * 26) * S, (4 + k * 24) * S); ctx.stroke();
-      ctx.fillStyle = `rgba(240,250,255,${0.9 * (1 - k)})`;
-      for (let i = 0; i < 8; i++) { const a2 = i / 8 * TAU + pondHash(i + Math.floor(c.x)) * 0.6, d = (3 + k * 18) * S, r2 = (2.6 - k * 1.6) * S * (1 + Math.sin(k * PI)); ell(c.x + Math.cos(a2) * d, c.y + Math.sin(a2) * d, r2, r2); ctx.fill(); }
-      ctx.fillStyle = `rgba(255,255,255,${0.6 * (1 - k)})`; ell(c.x, c.y, (6 - k * 4) * S, (6 - k * 4) * S); ctx.fill();
-      if (c.ux != null) { // the pocket of air the round punches into the water, collapsing
-        ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(Math.atan2(c.uy, c.ux)); ctx.fillStyle = `rgba(225,245,255,${0.55 * (1 - k)})`;
-        ell(14 * S * (1 - k * 0.6), 0, 16 * S * (1 - k * 0.7), 4.5 * S * (1 - k)); ctx.fill(); ctx.restore();
+    if (c.splash) {
+      // A round going into water, seen from above, the way it really looks:
+      //  - a crown of droplets thrown out and falling back (fast, about half a second: they swell as they rise
+      //    toward us and shrink as they fall, and slow down as they fly out)
+      //  - a little jet popping up in the middle after the crown
+      //  - ripple rings running out across the surface, each a light crest with a dark trough, fading slowly
+      //  - a patch of white bubbles that fizzes away
+      const t = time - c.t0, h = n => pondHash(n * 7.13 + Math.floor(c.x) * 0.37 + Math.floor(c.y) * 0.71);
+      for (let i = 0; i < 3; i++) { // ripples
+        const q = (t - i * 0.16) / 1.4; if (q <= 0 || q >= 1) continue;
+        const r = (3 + q * 52) * S, al = 0.45 * (1 - q) * (1 - q);
+        ctx.lineWidth = 1.6 * S; ctx.strokeStyle = `rgba(235,250,255,${al})`; ell(c.x, c.y, r, r); ctx.stroke();
+        ctx.lineWidth = 1.2 * S; ctx.strokeStyle = `rgba(0,30,50,${al * 0.6})`; ell(c.x, c.y, r + 2.4 * S, r + 2.4 * S); ctx.stroke();
       }
+      const qf = t / 0.8; // foam
+      if (qf < 1) { ctx.fillStyle = `rgba(250,253,255,${0.55 * (1 - qf)})`; for (let i = 0; i < 9; i++) { const a2 = h(i) * TAU, d = h(i + 20) * (5 + qf * 6) * S; ell(c.x + Math.cos(a2) * d, c.y + Math.sin(a2) * d, (0.8 + h(i + 40) * 1.6) * S, (0.8 + h(i + 40) * 1.6) * S); ctx.fill(); } }
+      const qc = t / 0.5; // crown
+      if (qc < 1) {
+        const ease = 1 - (1 - qc) * (1 - qc), lift = Math.sin(qc * PI);
+        ctx.fillStyle = `rgba(245,252,255,${0.85 * (1 - qc * 0.6)})`;
+        for (let i = 0; i < 14; i++) { const a2 = i / 14 * TAU + h(i) * 0.4, d = ease * (10 + h(i + 60) * 14) * S, r2 = (0.9 + lift * 2.2 * (0.6 + h(i + 80) * 0.6)) * S; ell(c.x + Math.cos(a2) * d, c.y + Math.sin(a2) * d, r2, r2); ctx.fill(); }
+        ctx.strokeStyle = `rgba(255,255,255,${0.5 * (1 - qc)})`; ctx.lineWidth = 1.4 * S * (1 - qc); ell(c.x, c.y, ease * 9 * S, ease * 9 * S); ctx.stroke(); // the crown's wall
+      }
+      const qj = (t - 0.18) / 0.35; // the jet in the middle
+      if (qj > 0 && qj < 1) { const r = Math.sin(qj * PI) * 3.2 * S; ctx.fillStyle = `rgba(255,255,255,${0.8 * (1 - qj * 0.5)})`; ell(c.x, c.y, r, r); ctx.fill(); }
       continue;
     }
     ctx.fillStyle = `rgba(150,170,200,${0.5 * (1 - k)})`;
@@ -2815,11 +2837,20 @@ function drawScene() {
     // it hits the sand right where it is and stops dead: no drift, no float
     const kf = FLOOR_K[0], sinkT = 0, el = time - l.t0, fx = l.x + deepCam.x, fy = l.y + deepCam.y; // on the sand, right on the shot's line
     if (l.fd === 3) continue; // fell into the trench: gone into the dark
-    const k = (el - sinkT) / 4, dim = [1, 0.7, 0.45][l.fd], pk = clamp((el - sinkT) / 0.7, 0, 1), z = kf;
-    if (pk < 1) { ctx.strokeStyle = `rgba(255,240,205,${0.6 * (1 - pk) * dim})`; ctx.lineWidth = 2.2 * S * (1 - pk) * z; ell(fx, fy, (5 + pk * 30) * S * z, (4 + pk * 26) * S * z); ctx.stroke(); }
-    if (pk < 1) { ctx.fillStyle = `rgba(225,205,160,${0.45 * (1 - pk) * dim})`; for (let i = 0; i < 7; i++) { const a2 = i / 7 * TAU + pondHash(i + Math.floor(l.x)) * 0.8, d = pk * 16 * S * z, r2 = (4 + pk * 9) * S * z; ell(fx + Math.cos(a2) * d, fy + Math.sin(a2) * d, r2, r2 * 0.8); ctx.fill(); } }
-    ctx.fillStyle = `rgba(30,40,35,${0.35 * (1 - k) * dim})`; ell(fx, fy, 7 * S * z, 5 * S * z); ctx.fill();
-    ctx.fillStyle = `rgba(250,240,210,${0.35 * (1 - k) * dim})`; ell(fx - 1.5 * S * z, fy - 1.5 * S * z, 6 * S * z, 4 * S * z); ctx.fill();
+    // Under water a round hitting the sand does not "boom": it kicks up a soft cloud of silt that billows out slowly,
+    // drifts up toward us and thins away, leaving a little dent with the round lying in it.
+    const k = el / 4, dim = 1, z = kf, h = n => pondHash(n * 5.31 + Math.floor(l.x) * 0.43 + Math.floor(l.y) * 0.29);
+    const sd = POOLS[poolIdx].sand[0], q = clamp(el / 2.6, 0, 1), grow = 1 - Math.pow(1 - q, 3);
+    if (q < 1) {
+      for (let i = 0; i < 7; i++) {
+        const a2 = h(i) * TAU, d = grow * (4 + h(i + 10) * 12) * S * z, r2 = (3 + grow * (8 + h(i + 20) * 8)) * S * z, rise = grow * 4 * S * z;
+        ctx.globalAlpha = 0.32 * (1 - q) * (1 - q * 0.3); ctx.fillStyle = sd; ell(fx + Math.cos(a2) * d, fy + Math.sin(a2) * d - rise, r2, r2 * 0.85); ctx.fill();
+      }
+      ctx.globalAlpha = 0.5 * (1 - q); ctx.fillStyle = 'rgba(255,250,235,1)'; ell(fx, fy - grow * 2 * S * z, (2 + grow * 5) * S * z, (2 + grow * 4) * S * z); ctx.fill(); // the lightest silt in the middle
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = `rgba(30,40,35,${0.3 * (1 - k)})`; ell(fx, fy, 6 * S * z, 4.5 * S * z); ctx.fill(); // the dent
+    ctx.fillStyle = `rgba(250,240,210,${0.25 * (1 - k)})`; ell(fx - 1.2 * S * z, fy - 1.2 * S * z, 5 * S * z, 3.5 * S * z); ctx.fill();
     ctx.save(); ctx.translate(fx, fy); ctx.rotate(l.a); ctx.globalAlpha = (1 - k) * dim; // lies the way it was travelling
     const ln = (l.len || 8 * S) * kf / (l.vs || kf), wd2 = (l.wd || 3.2 * S) * kf / (l.vs || kf); ctx.fillStyle = l.c || '#c9a03a'; rr(-ln / 2, -wd2 / 2, ln, wd2, wd2 / 2); ctx.fill(); ctx.fillStyle = 'rgba(0,0,0,.35)'; rr(-ln / 2, 0, ln, wd2 / 2, wd2 / 4); ctx.fill(); // the same round, glow gone
     ctx.restore();
@@ -3094,7 +3125,7 @@ function drawEnvTestBody() {
   }
   if (envLayer === 'live') { // drawn every frame (cheap): they change with the turret level and the bet
   // where this turret level's shots hit the water (white) and land on the sand (gun colour)
-  const tl = turretLevel(s), bl = (40 + Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet)))) * 4) * S * TURRET_SCALE[tl];
+  const tl = turretLevel(s), bl = barrelLen(s, Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet))))) * S * TURRET_SCALE[tl];
   const sg = shotGeom(s), airD = sg.air, rng = sg.range;
   ctx.setLineDash([6 * S, 6 * S]); ctx.lineWidth = 2 * S;
   ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.beginPath(); ctx.arc(p.x, p.y, bl + airD, s.normal - MAX_OFF, s.normal + MAX_OFF); ctx.stroke();
