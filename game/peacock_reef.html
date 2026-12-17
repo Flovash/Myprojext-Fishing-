@@ -2073,7 +2073,8 @@ function update(dt) {
     if (src === 'none') continue;
     if (inp.human && running) s.lastInput = time;
     s.isBot = !running || src === 'bot';
-    if (s.isBot) { const b = {rot: 0, fire: false}; botControl(s, dt, b); inp.rot = b.rot; inp.fire = b.fire; inp.aim = null; inp.up = inp.down = inp.lock = inp.tilt = false; inp.pointerFire = false; }
+    // demo seats hold fire in test mode
+    if (s.isBot) { const b = {rot: 0, fire: false}; botControl(s, dt, b); inp.rot = b.rot; inp.fire = b.fire && !envTest(); inp.aim = null; inp.up = inp.down = inp.lock = inp.tilt = false; inp.pointerFire = false; }
     const edge = k => inp[k] && !s.prev[k];
     // turret height: low (wide) -> mid -> high (straight down) -> low
     if (s.mode === 'gun' && edge('tilt')) { s.tlv = (turretLevel(s) + 1) % 3; s.msg = {text: 'Turret ' + TLV_NAME[s.tlv], t: 0}; sfx('bet'); }
@@ -2758,7 +2759,8 @@ function drawScene() {
   const sh = Math.max(0, shakeUntil - time); ctx.save();
   if (sh > 0) ctx.translate(Math.sin(time * 87) * sh * 22 * S, Math.cos(time * 71) * sh * 18 * S);
   ctx.drawImage(bgBed, px(-m + cam.x), px(-m + cam.y), bgBed.width / DPR, bgBed.height / DPR);
-  drawPondLight(cam);
+  const bare = envTest(); // test mode: only the sea floor, the guns and the rounds
+  if (!bare) drawPondLight(cam);
   for (const f of fish) drawFishShadow(f, cam);
   ctx.drawImage(bg, 0, 0, W, H);
   if (season.def.tint) { ctx.fillStyle = season.def.tint; ctx.fillRect(0, 0, W, H); }
@@ -2766,9 +2768,7 @@ function drawScene() {
   for (const bb of bobbers) drawBobber(bb);
   for (const k of inks) { const q = k.t / 1.6; ctx.fillStyle = `rgba(20,12,30,${0.55 * (1 - q)})`; ell(k.x, k.y, k.r * (0.6 + q), k.r * (0.6 + q) * 0.8); ctx.fill(); ell(k.x + k.r * 0.4, k.y - k.r * 0.2, k.r * (0.3 + q * 0.6), k.r * (0.3 + q * 0.6)); ctx.fill(); }
   drawFishByDepth();
-  drawPondSurface();
-  drawSky(cam);
-  drawClouds(cam);
+  if (!bare) { drawPondSurface(); drawSky(cam); drawClouds(cam); }
   for (const z of zaps) {
     ctx.strokeStyle = '#fff176'; ctx.globalAlpha = 1 - z.t / 0.5; ctx.lineWidth = 3 * S; ctx.beginPath();
     z.pts.forEach((p, i) => { const jx = rand(-8, 8) * S, jy = rand(-8, 8) * S; i ? ctx.lineTo(p.x + jx, p.y + jy) : ctx.moveTo(p.x, p.y); }); ctx.stroke(); ctx.globalAlpha = 1;
@@ -2895,7 +2895,7 @@ function drawScene() {
     ctx.fillStyle = p.color; ctx.fillText(p.text, p.x, p.y - k * 50 * S);
   }
   ctx.globalAlpha = 1;
-  if (sceneTag && running) {
+  if (sceneTag && running && !bare) {
     const a = Math.min(1, sceneTag.t / 0.4, (3 - sceneTag.t) / 0.6);
     ctx.globalAlpha = Math.max(0, a) * 0.85; ctx.font = `400 ${18 * S}px "Yuji Syuku", serif`;
     ctx.lineWidth = 5 * S; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(sceneTag.text, W / 2, 90 * S); ctx.fillStyle = '#f1ead8'; ctx.fillText(sceneTag.text, W / 2, 90 * S); ctx.globalAlpha = 1;
