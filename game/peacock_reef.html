@@ -135,7 +135,7 @@ select{background:#10152b;border:1px solid var(--line);border-radius:8px;padding
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const cv = $('#cv'), ctx = cv.getContext('2d');
+const cv = $('#cv'); let ctx = cv.getContext('2d'); // let: depth layers draw into their own canvas for a moment
 const GAME_VERSION = 8;
 const PI = Math.PI, TAU = PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -361,123 +361,101 @@ function resize() {
 // It uses its own seeded random (pondRng), never Math.random, so the player lab's seeded nights stay the same.
 function pondRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const pondHash = n => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); };
-let lilyPads = [];
+let lilyPads = [], chips = []; // chips: rock dust where a shot glances off a trench wall (drawing only)
 function drawBackground() {
   bg.width = cv.width; bg.height = cv.height;
-  // the bed is drawn first into a scratch canvas, then blurred and washed into bgBed so it looks far below the surface
+  // THE TRENCH. The bed is a crack in the sea floor far below: shelves on both sides falling away into a black rift in
+  // the middle. It is drawn into a scratch canvas, blurred and washed into bgBed so it reads as deep under us.
   const bedRaw = document.createElement('canvas'); bedRaw.width = cv.width; bedRaw.height = cv.height;
   let b = bedRaw.getContext('2d');
   b.setTransform(DPR, 0, 0, DPR, 0, 0);
   const R = pondRng(20261216), rr = (lo, hi) => lo + R() * (hi - lo);
   // the old reef background used 2,512 Math.random calls; use the same number so lab seeds replay the same nights
   for (let i = 0; i < 2512; i++) Math.random();
-  const bank = 70 * S; // width of the left and right banks
-  const NEON = ['255,63,164', '40,224,255', '255,225,74', '155,92,255', '57,255,160'];
+  const wall = 78 * S; // width of the near cliff tops on the left and right
+  const GLOW = ['40,224,255', '155,92,255', '57,255,160', '255,63,164'];
+  const riftX = y => W / 2 + Math.sin(y * 0.006 + 1.3) * W * 0.06 + Math.sin(y * 0.021) * 14 * S; // the rift wanders a little
 
-  // night water: deep indigo-teal, lighter in the middle where the city light falls
-  const g = b.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.7);
-  g.addColorStop(0, '#16507a'); g.addColorStop(0.55, '#0f3158'); g.addColorStop(1, '#0a1838');
-  b.fillStyle = g; b.fillRect(0, 0, W, H);
-  // coloured light pooled on the bed
-  for (let i = 0; i < 16; i++) {
-    const x = rr(0, W), y = rr(0, H), r = rr(50, 160) * S, c = NEON[(R() * NEON.length) | 0], sg = b.createRadialGradient(x, y, 0, x, y, r);
-    sg.addColorStop(0, `rgba(${c},${rr(0.08, 0.16)})`); sg.addColorStop(1, `rgba(${c},0)`);
-    b.fillStyle = sg; b.fillRect(x - r, y - r, r * 2, r * 2);
+  // shelves light at the sides, falling to black in the rift
+  b.fillStyle = '#06142a'; b.fillRect(0, 0, W, H);
+  for (let y = 0; y < H; y += 6) {
+    const cx = riftX(y), g = b.createLinearGradient(0, 0, W, 0), l = clamp((cx - W / 2) / W, -0.15, 0.15);
+    g.addColorStop(0, '#2a7098'); g.addColorStop(0.2, '#185078'); g.addColorStop(0.34 + l, '#0a2848'); g.addColorStop(0.44 + l, '#020814'); g.addColorStop(0.5 + l, '#000004'); g.addColorStop(0.56 + l, '#020814'); g.addColorStop(0.66 + l, '#0a2848'); g.addColorStop(0.8, '#185078'); g.addColorStop(1, '#2a7098');
+    b.fillStyle = g; b.fillRect(0, y, W, 6.5);
   }
-  // pebbles: dark stones with a bright glint
-  for (let i = 0; i < 380; i++) {
-    const x = rr(0, W), y = rr(0, H), ex = Math.min(x, W - x) / (W / 2), ey = Math.min(y, H - y) / (H / 2);
-    if (R() < Math.min(ex, ey) * 0.8) continue;
-    const rx = rr(2, 6) * S, ry = rx * rr(0.6, 0.95), a = rr(0, PI);
-    b.fillStyle = `rgba(5,10,25,${rr(0.25, 0.5)})`; b.beginPath(); b.ellipse(x, y, rx, ry, a, 0, TAU); b.fill();
-    b.fillStyle = `rgba(${NEON[(R() * NEON.length) | 0]},.35)`; b.beginPath(); b.ellipse(x - rx * 0.3, y - ry * 0.3, rx * 0.3, ry * 0.25, a, 0, TAU); b.fill();
+  // rock strata on the slopes: long brushed ledges running along the rift, brighter on the high shelves
+  for (let side = 0; side < 2; side++) for (let k = 0; k < 34; k++) {
+    const f = rr(0.08, 0.95), dir = side ? 1 : -1, y0 = rr(-0.1, 0.9) * H, len = rr(80, 260) * S, pts = [];
+    for (let i = 0; i <= 10; i++) { const y = y0 + len * i / 10, cx = riftX(y); pts.push([cx + dir * f * (W / 2 - wall * 0.6) + Math.sin(y * 0.05 + k) * 6 * S, y]); }
+    brush(pts, rr(1.5, 4) * S * (0.4 + f), `rgba(${f > 0.5 ? '120,190,230' : '40,90,140'},${rr(0.1, 0.25) * (0.3 + f)})`, 'both', b);
+    const sh = pts.map(([x, y]) => [x - dir * 3 * S, y]); brush(sh, rr(1, 2.5) * S, `rgba(0,4,14,${0.25 + 0.2 * f})`, 'both', b);
   }
-  // waterweed in bright greens
-  for (let side = 0; side < 2; side++) for (let k = 0; k < 8; k++) {
-    const x0 = side ? W - bank - rr(0, 60) * S : bank + rr(0, 60) * S, y0 = rr(0.05, 0.95) * H, dir = side ? -1 : 1;
-    for (let s2 = 0; s2 < 5; s2++) {
-      const len = rr(40, 120) * S, bend = rr(-40, 40) * S, ang = rr(-0.5, 0.5);
-      brush(qpts(x0, y0, x0 + dir * len * 0.5 * Math.cos(ang), y0 + bend, x0 + dir * len * Math.cos(ang), y0 + len * Math.sin(ang), 10), rr(2, 5) * S, `rgba(${40 + (R() * 40 | 0)},${190 + (R() * 60 | 0)},${120 + (R() * 60 | 0)},${rr(0.3, 0.5)})`, 'both', b);
-    }
+  // boulders on the shelves
+  for (let i = 0; i < 160; i++) {
+    const y = rr(0, H), side = R() < 0.5 ? -1 : 1, f = rr(0.25, 1), x = riftX(y) + side * f * (W / 2 - wall * 0.5), r = rr(3, 11) * S * f;
+    const sg = b.createRadialGradient(x - r * 0.3, y - r * 0.4, 0, x, y, r); sg.addColorStop(0, `rgba(110,160,200,${0.35 * f})`); sg.addColorStop(1, 'rgba(4,12,26,.6)');
+    b.fillStyle = sg; b.beginPath(); b.ellipse(x, y, r, r * rr(0.6, 0.9), rr(0, PI), 0, TAU); b.fill();
   }
-  // finish the bed: soften it (depth of field) and lay a water wash over it
+  // the rift itself: a jagged black crack with a faint cold glow seeping out of it
+  const crack = []; for (let y = -10; y <= H + 10; y += 14) crack.push([riftX(y) + rr(-7, 7) * S, y]);
+  b.save(); b.shadowColor = 'rgba(40,224,255,.9)'; b.shadowBlur = 30 * S; brush(crack, 9 * S, 'rgba(30,170,220,.5)', 'both', b); b.restore();
+  brush(crack, 3.2 * S, 'rgba(0,0,0,.95)', 'both', b);
+  // glowing life deep in the rift: tiny lights
+  for (let i = 0; i < 120; i++) {
+    const y = rr(0, H), x = riftX(y) + rr(-1, 1) * rr(0, 0.22) * W, r = rr(0.8, 2.2) * S, c = GLOW[(R() * GLOW.length) | 0];
+    const gg = b.createRadialGradient(x, y, 0, x, y, r * 4); gg.addColorStop(0, `rgba(${c},${rr(0.4, 0.8)})`); gg.addColorStop(1, `rgba(${c},0)`);
+    b.fillStyle = gg; b.fillRect(x - r * 4, y - r * 4, r * 8, r * 8);
+  }
+  // finish the bed: soften it (depth of field) and lay a cold water wash over it
   const m = 36 * S; // parallax margin: the bed is built this much larger on every side
   bgBed.width = Math.round((W + 2 * m) * DPR); bgBed.height = Math.round((H + 2 * m) * DPR);
   const bd = bgBed.getContext('2d');
-  bd.filter = `blur(${Math.max(1, 1.4 * S * DPR).toFixed(1)}px)`; bd.drawImage(bedRaw, 0, 0, bgBed.width, bgBed.height); bd.filter = 'none';
+  bd.filter = `blur(${Math.max(1, 1.8 * S * DPR).toFixed(1)}px)`; bd.drawImage(bedRaw, 0, 0, bgBed.width, bgBed.height); bd.filter = 'none';
   bd.setTransform(DPR, 0, 0, DPR, 0, 0); bd.translate(m, m);
-  const wc = bd.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.65);
-  wc.addColorStop(0, 'rgba(10,40,80,.2)'); wc.addColorStop(1, 'rgba(5,10,30,.35)');
+  const wc = bd.createLinearGradient(0, 0, W, 0);
+  wc.addColorStop(0, 'rgba(8,40,70,.15)'); wc.addColorStop(0.5, 'rgba(2,8,22,.35)'); wc.addColorStop(1, 'rgba(8,40,70,.15)');
   bd.fillStyle = wc; bd.fillRect(-m, -m, W + 2 * m, H + 2 * m);
 
-  // ---- everything from here on sits at the surface ----
+  // ---- near us: the tops of the trench cliffs on the left and right, with neon coral, sponges and tube worms ----
   b = bg.getContext('2d'); b.setTransform(DPR, 0, 0, DPR, 0, 0); b.clearRect(0, 0, W, H);
-  // banks: dark stone path with neon edging, rocks, reeds and glowing paper lanterns
-  for (let side = 0; side < 2; side++) {
-    const dir = side ? -1 : 1, ex = side ? W : 0, edge = y => ex + dir * (bank + Math.sin(y * 0.013 + side * 3) * 10 * S + Math.sin(y * 0.041 + side) * 5 * S);
-    const eg = b.createLinearGradient(ex, 0, ex + dir * bank, 0); eg.addColorStop(0, '#0c0d1c'); eg.addColorStop(1, '#1b1d36');
-    b.fillStyle = eg; b.beginPath(); b.moveTo(ex, 0);
-    for (let y = 0; y <= H; y += 8) b.lineTo(edge(y), y);
-    b.lineTo(ex, H); b.fill();
-    // neon strip along the water's edge
-    const shore = []; for (let y = -10; y <= H + 10; y += 12) shore.push([edge(y), y]);
-    b.save(); b.shadowColor = side ? 'rgb(255,63,164)' : 'rgb(40,224,255)'; b.shadowBlur = 14 * S;
-    brush(shore, 2.6 * S, side ? 'rgba(255,90,180,.95)' : 'rgba(80,230,255,.95)', 'none', b); b.restore();
-    // rocks
-    for (let y = rr(0, 30); y < H; y += rr(34, 64) * S) {
-      const x = edge(y) - dir * rr(4, 16) * S, r = rr(9, 18) * S;
-      const sg = b.createRadialGradient(x - r * 0.3, y - r * 0.3, 1, x, y, r); sg.addColorStop(0, '#4a4f6e'); sg.addColorStop(1, '#14162a');
-      b.fillStyle = sg; b.beginPath(); b.ellipse(x, y, r, r * rr(0.7, 0.9), rr(0, PI), 0, TAU); b.fill();
-    }
-    // reeds
-    for (let k = 0; k < 9; k++) {
-      const y = rr(0.03, 0.97) * H, x = ex + dir * rr(bank * 0.2, bank * 0.7);
-      for (let n = 0; n < 8; n++) { const a = rr(-PI, PI), len = rr(12, 30) * S; brush([[x, y], [x + Math.cos(a) * len * 0.5, y + Math.sin(a) * len * 0.5], [x + Math.cos(a) * len, y + Math.sin(a) * len]], rr(1.5, 3) * S, `rgba(${60 + (R() * 50 | 0)},${200 + (R() * 55 | 0)},${120 + (R() * 50 | 0)},${rr(0.55, 0.9)})`, 'end', b); }
-    }
-    // paper lanterns: red and gold, each throwing warm light on the water
-    for (let y = rr(60, 110) * S; y < H - 40 * S; y += rr(150, 220) * S) {
-      const x = ex + dir * bank * 0.45, r = 11 * S, warm = R() < 0.7 ? '255,70,50' : '255,190,60';
-      const lg = b.createRadialGradient(x, y, 0, x, y, r * 9); lg.addColorStop(0, `rgba(${warm},.42)`); lg.addColorStop(1, `rgba(${warm},0)`);
-      b.fillStyle = lg; b.fillRect(x - r * 9, y - r * 9, r * 18, r * 18);
-      b.fillStyle = `rgb(${warm})`; b.beginPath(); b.ellipse(x, y, r, r * 1.25, 0, 0, TAU); b.fill();
-      b.fillStyle = 'rgba(255,240,200,.75)'; b.beginPath(); b.ellipse(x - r * 0.25, y - r * 0.3, r * 0.35, r * 0.45, 0, 0, TAU); b.fill();
-      b.strokeStyle = 'rgba(60,10,10,.6)'; b.lineWidth = 1 * S; for (let k = -2; k <= 2; k++) { b.beginPath(); b.ellipse(x, y, r * Math.abs(k) * 0.35 + 0.1, r * 1.25, 0, 0, TAU); b.stroke(); }
-      b.fillStyle = '#1a1208'; b.fillRect(x - r * 0.6, y - r * 1.45, r * 1.2, r * 0.3); b.fillRect(x - r * 0.6, y + r * 1.15, r * 1.2, r * 0.3);
-    }
-  }
-  // lily pads and lotus in pop colours, kept to the sides and corners so they never hide the middle of the table
   lilyPads = [];
-  const padSpots = [[0.03, 0.16], [0.07, 0.42], [0.04, 0.7], [0.08, 0.88], [0.93, 0.13], [0.96, 0.36], [0.92, 0.62], [0.95, 0.85], [0.2, 0.08], [0.8, 0.92]];
-  for (const [fx, fy] of padSpots) {
-    const n = 1 + ((R() * 3) | 0);
-    for (let j = 0; j < n; j++) {
-      const r = rr(18, 34) * S, x = fx * W + rr(-30, 30) * S, y = fy * H + rr(-30, 30) * S;
-      lilyPads.push({x: Math.min(W - bank * 0.6, Math.max(bank * 0.6, x + (j ? rr(-1, 1) * r * 2 : 0))), y: y + (j ? rr(-1, 1) * r * 1.8 : 0), r, a: rr(0, TAU), flower: R() < 0.4, hue: ['pink', 'violet', 'white'][(R() * 3) | 0]});
+  for (let side = 0; side < 2; side++) {
+    const dir = side ? -1 : 1, ex = side ? W : 0;
+    const edge = y => ex + dir * (wall + Math.sin(y * 0.011 + side * 3) * 14 * S + Math.sin(y * 0.037 + side) * 7 * S + (pondHash(Math.floor(y / 9) + side * 500) - 0.5) * 8 * S);
+    // the cliff face dropping away: a dark band just inside the edge
+    const drop = b.createLinearGradient(ex + dir * wall, 0, ex + dir * (wall + 46 * S), 0); drop.addColorStop(0, 'rgba(0,3,10,.75)'); drop.addColorStop(1, 'rgba(0,3,10,0)');
+    b.fillStyle = drop; b.fillRect(side ? W - wall - 46 * S : wall - 10 * S, 0, 56 * S, H);
+    // cliff top: dark rock
+    const eg = b.createLinearGradient(ex, 0, ex + dir * wall, 0); eg.addColorStop(0, '#0a0f1e'); eg.addColorStop(0.7, '#17223a'); eg.addColorStop(1, '#243452');
+    b.fillStyle = eg; b.beginPath(); b.moveTo(ex, 0);
+    for (let y = 0; y <= H; y += 6) b.lineTo(edge(y), y);
+    b.lineTo(ex, H); b.fill();
+    // the lip of the cliff, lit from above
+    const lip = []; for (let y = -10; y <= H + 10; y += 6) lip.push([edge(y), y]);
+    brush(lip, 2.2 * S, 'rgba(150,210,255,.55)', 'none', b);
+    // rock bumps on the top
+    for (let i = 0; i < 70; i++) {
+      const y = rr(0, H), x = ex + dir * rr(4, wall - 8 * S), r = rr(5, 14) * S;
+      const sg = b.createRadialGradient(x - r * 0.3, y - r * 0.35, 1, x, y, r); sg.addColorStop(0, '#3e5274'); sg.addColorStop(1, 'rgba(10,15,30,0)');
+      b.fillStyle = sg; b.beginPath(); b.ellipse(x, y, r, r * rr(0.6, 0.9), rr(0, PI), 0, TAU); b.fill();
     }
-  }
-  for (const p of lilyPads) {
-    b.fillStyle = 'rgba(0,0,15,.35)'; b.beginPath(); b.ellipse(p.x + p.r * 0.2, p.y + p.r * 0.3, p.r, p.r * 0.95, 0, 0, TAU); b.fill();
-    b.save(); b.translate(p.x, p.y); b.rotate(p.a);
-    const pg = b.createRadialGradient(-p.r * 0.3, -p.r * 0.3, 1, 0, 0, p.r);
-    pg.addColorStop(0, '#7dff6a'); pg.addColorStop(0.7, '#22c55e'); pg.addColorStop(1, '#14803e');
-    b.fillStyle = pg; b.beginPath(); b.moveTo(0, 0); b.arc(0, 0, p.r, 0.22, TAU - 0.22); b.closePath(); b.fill();
-    const rim = []; for (let i = 0; i <= 24; i++) { const a = 0.3 + i / 24 * (TAU - 0.6); rim.push([Math.cos(a) * p.r, Math.sin(a) * p.r]); }
-    brush(rim, 2 * S, 'rgba(8,40,20,.75)', 'both', b);
-    for (let v = 0; v < 7; v++) { const va = 0.6 + v * ((TAU - 1.2) / 6); brush([[0, 0], [Math.cos(va) * p.r * 0.5, Math.sin(va) * p.r * 0.5], [Math.cos(va) * p.r * 0.88, Math.sin(va) * p.r * 0.88]], 1.1 * S, 'rgba(220,255,200,.35)', 'end', b); }
-    if (p.flower) {
-      const fr = p.r * 0.62, petal = {pink: ['#ff6fb5', '#ff2d8a'], violet: ['#c084fc', '#9333ea'], white: ['#ffffff', '#ffe4f1']}[p.hue];
-      b.shadowColor = petal[1]; b.shadowBlur = 12 * S;
-      for (let ring = 0; ring < 2; ring++) for (let k = 0; k < 8; k++) {
-        const a = k * TAU / 8 + ring * 0.39, rad = fr * (ring ? 0.55 : 0.9);
-        b.save(); b.rotate(a); b.fillStyle = petal[ring]; b.beginPath(); b.ellipse(rad * 0.55, 0, rad * 0.55, rad * 0.22, 0, 0, TAU); b.fill(); b.restore();
+    // neon life on the cliff lip: fan coral, sponges, tube worms
+    for (let y = rr(20, 60) * S; y < H; y += rr(46, 90) * S) {
+      const x = edge(y) - dir * rr(6, 20) * S, c = GLOW[(R() * GLOW.length) | 0], kind = R();
+      b.save(); b.shadowColor = `rgb(${c})`; b.shadowBlur = 10 * S;
+      if (kind < 0.4) { // fan coral
+        for (let n = 0; n < 9; n++) { const a = (side ? PI : 0) + rr(-1.1, 1.1), len = rr(10, 24) * S; brush([[x, y], [x + Math.cos(a) * len * 0.5, y + Math.sin(a) * len * 0.5 + rr(-3, 3) * S], [x + Math.cos(a) * len, y + Math.sin(a) * len]], rr(1.2, 2.4) * S, `rgba(${c},.85)`, 'end', b); }
+      } else if (kind < 0.7) { // sponge cluster
+        for (let n = 0; n < 4; n++) { const sx = x + rr(-8, 8) * S, sy = y + rr(-8, 8) * S, r = rr(3, 6) * S; b.fillStyle = `rgba(${c},.8)`; b.beginPath(); b.arc(sx, sy, r, 0, TAU); b.fill(); b.fillStyle = 'rgba(0,0,0,.6)'; b.beginPath(); b.arc(sx, sy, r * 0.45, 0, TAU); b.fill(); }
+      } else { // tube worms: white tubes with red plumes
+        for (let n = 0; n < 6; n++) { const sx = x + rr(-9, 9) * S, sy = y + rr(-9, 9) * S; b.fillStyle = 'rgba(235,240,245,.85)'; b.beginPath(); b.arc(sx, sy, 2.2 * S, 0, TAU); b.fill(); b.fillStyle = 'rgba(255,50,70,.9)'; b.beginPath(); b.arc(sx, sy, 1.4 * S, 0, TAU); b.fill(); }
       }
-      b.shadowBlur = 0; b.fillStyle = '#ffe14a'; b.beginPath(); b.arc(0, 0, fr * 0.18, 0, TAU); b.fill();
+      b.restore();
     }
-    b.restore();
   }
-  // dark edges
-  const vg = b.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.4, W / 2, H / 2, Math.max(W, H) * 0.78);
-  vg.addColorStop(0, 'rgba(5,5,20,0)'); vg.addColorStop(1, 'rgba(5,5,20,.45)');
+  // the deep dark at the edges of view
+  const vg = b.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.38, W / 2, H / 2, Math.max(W, H) * 0.78);
+  vg.addColorStop(0, 'rgba(0,4,14,0)'); vg.addColorStop(1, 'rgba(0,4,14,.55)');
   b.fillStyle = vg; b.fillRect(0, 0, W, H);
 }
 
@@ -561,6 +539,7 @@ function sfx(name, pan) {
 // rap anthems, but its own tune), Japanese style: rolling taiko toms in three pitches, deep 808 sub-bass with slides,
 // stomping claps, dark synth-brass stabs, a low drone, a dark "ahh" choir, a koto ostinato with echo, a sung-like
 // shakuhachi hook and a temple bell, in the "in" scale, in a big hall. 16-bar cycle: intro, build, drop.
+// Four songs (SONGS) take turns, changing every 3 waves at the start of a cycle, each with its own key, tempo and tune.
 // Boss waves stay in the drop; night scenes stay quiet. Its own seeded numbers (never Math.random); never runs in the lab.
 const music = {gain: null, verb: null, dly: null, next: 0, step: 0, bar: 0, rng: null, lead: [], timer: 0, bpm: 100, noise: null};
 const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
@@ -580,7 +559,7 @@ function musicSetup() {
   music.verb = actx.createGain(); const conv = actx.createConvolver(); conv.buffer = ir; const vOut = actx.createGain(); vOut.gain.value = 0.5;
   music.verb.connect(conv); conv.connect(vOut); vOut.connect(music.gain);
   // dotted-8th echo for the koto and flute
-  music.dly = actx.createGain(); const dl = actx.createDelay(1); dl.delayTime.value = (60 / music.bpm) * 0.75; const fb = actx.createGain(); fb.gain.value = 0.38;
+  music.dly = actx.createGain(); const dl = actx.createDelay(1); music.dl = dl; dl.delayTime.value = (60 / music.bpm) * 0.75; const fb = actx.createGain(); fb.gain.value = 0.38;
   const dOut = actx.createGain(); dOut.gain.value = 0.45; const dlp = actx.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 2600;
   music.dly.connect(dl); dl.connect(dlp); dlp.connect(fb); fb.connect(dl); dlp.connect(dOut); dOut.connect(music.gain); dOut.connect(music.verb);
   const nl = actx.sampleRate, nb = actx.createBuffer(1, nl, actx.sampleRate), nd = nb.getChannelData(0);
@@ -731,57 +710,84 @@ function drone(t, midi, dur, vol) {
   for (const det of [-7, 6]) { const o = actx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = midiHz(midi); o.detune.value = det; o.connect(f); o.start(t); o.stop(t + dur + 0.05); }
 }
 // the tom groove, one bar of 16ths: [step, drum 0 low / 1 mid / 2 high]
-const TOMS = [[0, 0], [3, 1], [6, 1], [7, 2], [10, 0], [12, 1], [13, 2], [14, 2], [15, 1]];
 const TOM_HZ = [72, 112, 165];
-// the hook: an original sung-like phrase over four bars, [step, scale degree above D4, length in steps]
-const HOOK = [[0, 5, 6], [6, 4, 2], [8, 3, 8], [20, 4, 4], [24, 5, 4], [28, 6, 4],
-              [32, 7, 6], [38, 6, 2], [40, 5, 6], [46, 4, 2], [48, 3, 12], [60, 2, 4]];
-const KOTO = [0, 3, 4, 3, 5, 3, 4, 3, 0, 3, 4, 3, 6, 4, 3, 1]; // the ostinato, in scale degrees above D4
-function newLead() { const l = []; let d = 5; for (let i = 0; i < 8; i++) { d = clamp(d + Math.round((music.rng() - 0.5) * 3), 3, 9); l.push(music.rng() < 0.3 ? null : d); } return l; }
+// FOUR SONGS, all original, one after another: the song changes every 3 waves so it never wears thin.
+// Each has its own key, tempo, chords (808 roots), koto riff, tom groove, four-bar hook and lead voice.
+// hook: [step in 4 bars, scale degree above the key's D4, length in steps]; koto/riff: scale degrees per 16th; toms: [step, low/mid/high]
+const SONGS = [
+  {name: 'Rising Storm', bpm: 100, key: 0, chords: [38, 34, 31, 33], lead: 'shakuhachi',
+   koto: [0, 3, 4, 3, 5, 3, 4, 3, 0, 3, 4, 3, 6, 4, 3, 1],
+   toms: [[0, 0], [3, 1], [6, 1], [7, 2], [10, 0], [12, 1], [13, 2], [14, 2], [15, 1]],
+   hook: [[0, 5, 6], [6, 4, 2], [8, 3, 8], [20, 4, 4], [24, 5, 4], [28, 6, 4], [32, 7, 6], [38, 6, 2], [40, 5, 6], [46, 4, 2], [48, 3, 12], [60, 2, 4]]},
+  {name: 'Night Shrine', bpm: 88, key: -2, chords: [38, 41, 36, 33], lead: 'shinobue',
+   koto: [0, 2, 4, 2, 5, 4, 2, 4, 1, 2, 4, 2, 5, 6, 5, 4],
+   toms: [[0, 0], [5, 1], [8, 0], [11, 2], [13, 1]],
+   hook: [[0, 7, 4], [4, 8, 4], [8, 7, 8], [16, 5, 4], [20, 6, 4], [24, 5, 8], [32, 4, 6], [38, 5, 2], [40, 7, 8], [48, 6, 4], [52, 5, 4], [56, 4, 8]]},
+  {name: 'Oni Charge', bpm: 112, key: 3, chords: [38, 36, 34, 36], lead: 'shakuhachi',
+   koto: [0, 0, 3, 0, 4, 0, 3, 5, 0, 0, 3, 0, 6, 5, 4, 3],
+   toms: [[0, 0], [2, 1], [3, 1], [6, 2], [8, 0], [10, 1], [11, 2], [12, 0], [14, 1], [15, 2]],
+   hook: [[0, 5, 2], [2, 5, 2], [4, 7, 4], [8, 6, 2], [10, 5, 2], [12, 4, 4], [16, 5, 2], [18, 5, 2], [20, 8, 4], [24, 7, 8], [32, 5, 2], [34, 5, 2], [36, 7, 4], [40, 6, 2], [42, 5, 2], [44, 4, 4], [48, 3, 4], [52, 4, 4], [56, 2, 8]]},
+  {name: 'Deep Current', bpm: 94, key: -5, chords: [38, 33, 34, 31], lead: 'koto',
+   koto: [0, 4, 3, 4, 1, 4, 3, 4, 0, 4, 3, 4, 2, 4, 3, 4],
+   toms: [[0, 0], [7, 1], [8, 0], [14, 2]],
+   hook: [[0, 3, 6], [6, 4, 2], [8, 5, 4], [12, 4, 4], [16, 3, 8], [24, 2, 8], [32, 3, 6], [38, 4, 2], [40, 5, 4], [44, 7, 4], [48, 6, 8], [56, 5, 8]]},
+];
 function musicStep(t) {
+  // pick the song for this stretch of waves, only at the start of a 16-bar cycle so it never cuts mid-phrase
+  if (music.step % 256 === 0 || !music.song) {
+    const w = Math.max(0, (director.wave || 1) - 1), sg = SONGS[Math.floor(w / 3) % SONGS.length];
+    if (sg !== music.song) { music.song = sg; music.bpm = sg.bpm; if (music.dl) music.dl.delayTime.setValueAtTime((60 / sg.bpm) * 0.75, t); }
+  }
+  const S2 = music.song, K = S2.key;
   const mood = musicMood(), s = music.step % 16, bar = music.bar, beat = 60 / music.bpm, st = beat / 4;
   const sec = mood === 'boss' ? 'drop' : mood === 'night' ? (bar % 16 < 8 ? 'intro' : 'build') : (bar % 16 < 4 ? 'intro' : bar % 16 < 8 ? 'build' : 'drop');
-  const chordI = Math.floor(bar / 2) % 4, root = CHORDS[chordI], nextRoot = CHORDS[(chordI + 1) % 4];
-  const night = mood === 'night' ? 0.6 : 1;
-  if (s === 0 && bar % 8 === 0) { bell(t, 74, 0.09 * night); if (bar % 16 === 0) music.lead = newLead(); }
-  if (s === 0 && bar % 2 === 0) choir(t, [root + 24, root + 31, root + 36].concat(chordI === 0 ? [root + 37] : []), beat * 8, (sec === 'drop' ? 0.05 : 0.04) * night);
-  // koto ostinato: 8ths in the intro and build, 16ths in the drop
-  if (sec === 'drop' || s % 2 === 0) koto(t, inNote(KOTO[s] + (chordI === 1 ? -1 : chordI === 2 ? -2 : chordI === 3 ? -1 : 0)), (s % 4 === 0 ? 0.09 : 0.06) * night);
+  const chordI = Math.floor(bar / 2) % 4, root = S2.chords[chordI] + K, nextRoot = S2.chords[(chordI + 1) % 4] + K;
+  const night = mood === 'night' ? 0.6 : 1, nt = (d, base = 62) => inNote(d, base + K);
+  if (s === 0 && bar % 8 === 0) bell(t, 74 + K, 0.09 * night);
+  if (s === 0 && bar % 2 === 0) choir(t, [root + 24, root + 31, root + 36].concat(chordI === 0 ? [root + 37] : []), beat * 8, (sec === 'drop' ? 0.05 : 0.04) * (S2.lead === 'koto' ? 1.3 : 1) * night);
+  // koto ostinato: 8ths in the intro and build, 16ths in the drop (8ths only when the koto sings the hook itself)
+  const kotoShift = (S2.chords[chordI] - S2.chords[0]) > 0 ? 1 : (S2.chords[chordI] - S2.chords[0]) < -4 ? -2 : (S2.chords[chordI] - S2.chords[0]) < 0 ? -1 : 0;
+  if ((sec === 'drop' && S2.lead !== 'koto') || s % 2 === 0) koto(t, nt(S2.koto[s] + kotoShift), (s % 4 === 0 ? 0.09 : 0.06) * night * (S2.lead === 'koto' && sec === 'drop' ? 0.6 : 1));
   // drone and brass: the dark floor of the song
   if (s === 0 && bar % 2 === 0) drone(t, root + 12, beat * 8, (sec === 'intro' ? 0.05 : 0.07) * night);
   if (sec === 'build' && s === 0 && bar % 2 === 0) brass(t, [root + 12, root + 19, root + 24], beat * 3, 0.05 * night);
   // taiko: slow booms in the intro, the rolling tom groove growing through the build, full in the drop
   if (sec === 'intro' && s === 0 && bar % 2 === 0) odaiko(t, 0.35 * night);
   if (sec === 'intro' && bar % 4 === 3 && (s === 10 || s === 14)) tom(t, TOM_HZ[s === 10 ? 1 : 0], 0.25 * night);
-  const tm = TOMS.find(x => x[0] === s);
+  const tm = S2.toms.find(x => x[0] === s);
   if (sec === 'build' && tm) tom(t, TOM_HZ[tm[1]], (0.18 + (bar % 4) * 0.06) * night);
   if (sec === 'build') { if (bar % 4 === 3 && s >= 8) shime(t, (0.1 + s / 100) * night); if (bar % 4 === 3 && s === 12) odaiko(t, 0.5); }
   if (sec === 'drop') {
     if (tm) tom(t, TOM_HZ[tm[1]], tm[1] === 0 ? 0.42 : 0.34);
     if (s === 0) odaiko(t, 0.55);
     // 808 locked to the low toms, sliding into the next chord at the end of every 2nd bar
-    const hits = mood === 'boss' ? [0, 3, 7, 10, 14] : [0, 7, 10];
+    const lows = S2.toms.filter(x => x[1] === 0).map(x => x[0]);
+    const hits = mood === 'boss' ? [...new Set([0, 3, 7, 10, 14, ...lows])].sort((x, y) => x - y) : lows.length ? lows : [0, 7, 10];
     if (hits.includes(s)) { const last = bar % 2 === 1 && s === hits[hits.length - 1]; k808(t, root, st * (last ? 6 : 3) * 1.1, 0.55, last ? nextRoot : 0); }
     // the stomp: big claps on 2 and 4
     if (s === 4 || s === 12) { clap(t, 0.32); shime(t, 0.08); }
     // dark brass stabs on the syncopation
     if (s === 0) brass(t, [root + 12, root + 19, root + 24], st * 3, 0.07);
-    if (s === 10) brass(t, [root + 12, root + 19, root + 24], st * 2, 0.06);
+    if (s === 10 && S2.name !== 'Deep Current') brass(t, [root + 12, root + 19, root + 24], st * 2, 0.06);
     if (bar % 2 === 1 && s === 14) brass(t, [nextRoot + 12, nextRoot + 19, nextRoot + 24], st * 2, 0.06);
-    // hats: steady 8ths, a quick roll at the end of every 4th bar
+    // hats: steady 8ths (16ths in Oni Charge), a quick roll at the end of every 4th bar
     if (bar % 4 === 3 && s >= 14) for (let k = 0; k < 3; k++) hat(t + k * st / 3, 0.04 + k * 0.01);
-    else if (s % 2 === 0) hat(t, s % 4 === 2 ? 0.06 : 0.035);
+    else if (s % 2 === 0 || S2.name === 'Oni Charge') hat(t, s % 4 === 2 ? 0.06 : 0.035);
     if (mood === 'boss' && s % 4 === 2) odaiko(t, 0.25);
-    // the shakuhachi sings the hook through the whole drop
-    const hs = (bar % 4) * 16 + s, h = HOOK.find(x => x[0] === hs);
-    if (h) shakuhachi(t, inNote(h[1], 62), st * h[2] * 0.95, 0.1, h[2] >= 6);
+    // the lead sings this song's hook through the whole drop
+    const hs = (bar % 4) * 16 + s, h = S2.hook.find(x => x[0] === hs);
+    if (h) {
+      if (S2.lead === 'shinobue') shinobue(t, nt(h[1], 62), st * h[2] * 0.95, 0.06, h[2] >= 6);
+      else if (S2.lead === 'koto') { koto(t, nt(h[1], 62), 0.11); if (h[2] >= 6) koto(t + st * 2, nt(h[1], 62), 0.06); }
+      else shakuhachi(t, nt(h[1], 62), st * h[2] * 0.95, 0.1, h[2] >= 6);
+    }
   }
   // festival and theatre: clappers before each new section, shouts on the big hits, gong in the drop, flute in the build
   if (bar % 4 === 3 && s === 12) hyoshigi(t, 0.16 * night);
   if (s === 0 && (bar % 16 === 8 || (mood === 'boss' && bar % 4 === 0))) kakegoe(t, 0.16, 'yo');
   if (sec === 'build' && bar % 4 === 3 && s === 14) kakegoe(t, 0.15, 'ha');
   if (sec === 'drop' && (s === 2 || s === 6 || s === 10 || s === 11 || s === 14)) chanchiki(t, s === 10 ? 0.05 : 0.035);
-  if (sec === 'build' && s % 4 === 0 && bar % 2 === 1) { const d = [7, 8, 9, 8][s / 4]; shinobue(t, inNote(d, 74), beat * 0.9, 0.05 * night, s === 8); }
+  if (sec === 'build' && s % 4 === 0 && bar % 2 === 1) { const d = [7, 8, 9, 8][s / 4]; shinobue(t, nt(d, 74), beat * 0.9, 0.05 * night, s === 8); }
   music.step++; if (music.step % 16 === 0) music.bar++;
 }
 function musicTick() {
@@ -2082,8 +2088,8 @@ function update(dt) {
   for (const b of bullets) {
     const px = b.x, py = b.y;
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
-    if (b.x < 0 || b.x > W) { if (b.bounces-- > 0) { b.vx = -b.vx; b.x = clamp(b.x, 0, W); } else b.life = 0; }
-    if (b.y < 0 || b.y > H) { if (b.bounces-- > 0) { b.vy = -b.vy; b.y = clamp(b.y, 0, H); } else b.life = 0; }
+    if (b.x < 0 || b.x > W) { if (b.bounces-- > 0) { b.vx = -b.vx; b.x = clamp(b.x, 0, W); if (chips.length < 60) chips.push({x: b.x, y: b.y, t0: time, c: b.seat.color}); } else b.life = 0; }
+    if (b.y < 0 || b.y > H) { if (b.bounces-- > 0) { b.vy = -b.vy; b.y = clamp(b.y, 0, H); if (chips.length < 60) chips.push({x: b.x, y: b.y, t0: time, c: b.seat.color}); } else b.life = 0; }
     if (b.life <= 0) continue;
     // fishing bubbles act like walls: bullets bounce off and the fish inside are safe
     let bounced = false;
@@ -2419,14 +2425,20 @@ function drawMachineGun(s, lvl, rec) {
   ctx.fillStyle = '#9aa3ab'; rr(7 * u, -6 * u + b, 4 * u, 2.4 * u, 1 * u); ctx.fill();
   for (const sg of [-1, 1]) { ctx.fillStyle = '#2a2420'; rr(sg * 5 * u - 1.8 * u, 10 * u + b, 3.6 * u, 7 * u, 1.6 * u); ctx.fill(); }
   ctx.fillStyle = s.color; rr(-7 * u, 7 * u + b, 14 * u, 2 * u, 0.6 * u); ctx.fill(); // player's colour on the grips
-  // barrel jacket with cooling holes, then the bare barrel and the muzzle brake
-  const jy0 = -14 * u, jy1 = jy0 + (tip + 14 * u) * 0.55;
-  ctx.fillStyle = metal(-4.6 * u, 4.6 * u, '#24292e', '#7b858e', '#1c2024'); rr(-4.6 * u, jy1 + b, 9.2 * u, jy0 - jy1, 1.5 * u); ctx.fill();
-  ctx.fillStyle = '#07090b'; for (let y = jy0 - 3 * u; y > jy1 + 2 * u; y -= 3.6 * u) for (const x of [-2 * u, 2 * u]) { ell(x, y + b, 1 * u, 1.2 * u); ctx.fill(); }
-  ctx.fillStyle = s.color; rr(-5 * u, jy1 + b - 1 * u, 10 * u, 2.2 * u, 0.6 * u); ctx.fill();
-  ctx.fillStyle = metal(-2.4 * u, 2.4 * u, '#30363c', '#b8c1c9', '#262b30'); rr(-2.4 * u, tip + 6 * u + b, 4.8 * u, jy1 - tip - 6 * u, 1 * u); ctx.fill();
-  ctx.fillStyle = metal(-4 * u, 4 * u, '#1d2125', '#8a949c', '#181b1f'); rr(-4 * u, tip + b, 8 * u, 7 * u, 1.5 * u); ctx.fill();
-  ctx.strokeStyle = '#050607'; ctx.lineWidth = 1.2 * u; ctx.beginPath(); ctx.moveTo(-4 * u, tip + 2.5 * u + b); ctx.lineTo(4 * u, tip + 2.5 * u + b); ctx.moveTo(-4 * u, tip + 4.8 * u + b); ctx.lineTo(4 * u, tip + 4.8 * u + b); ctx.stroke();
+  // barrel jacket, bare barrel and muzzle brake, angled DOWN into the trench: seen from above they narrow and darken
+  // toward the muzzle (it is further from us). The muzzle still sits where shoot() spawns the bullet.
+  const jy0 = -14 * u, jy1 = jy0 + (tip + 14 * u) * 0.55, tp = y => 1 - 0.38 * clamp((y - jy0) / (tip - jy0), 0, 1);
+  const trap = (y0, y1, w0, w1) => { ctx.beginPath(); ctx.moveTo(-w0 * tp(y0), y0 + b); ctx.lineTo(w0 * tp(y0), y0 + b); ctx.lineTo(w1 * tp(y1), y1 + b); ctx.lineTo(-w1 * tp(y1), y1 + b); ctx.closePath(); };
+  ctx.fillStyle = metal(-4.6 * u, 4.6 * u, '#24292e', '#7b858e', '#1c2024'); trap(jy0, jy1, 4.6 * u, 4.6 * u); ctx.fill();
+  ctx.fillStyle = '#07090b'; for (let y = jy0 - 3 * u; y > jy1 + 2 * u; y -= 3.6 * u) for (const x of [-2 * u, 2 * u]) { ell(x * tp(y), y + b, 1 * u * tp(y), 1.2 * u * tp(y)); ctx.fill(); }
+  ctx.fillStyle = s.color; trap(jy1 + 1.2 * u, jy1 - 1 * u, 5 * u, 5 * u); ctx.fill();
+  ctx.fillStyle = metal(-2.4 * u, 2.4 * u, '#30363c', '#b8c1c9', '#262b30'); trap(jy1, tip + 6 * u, 2.4 * u, 2.4 * u); ctx.fill();
+  ctx.fillStyle = metal(-4 * u, 4 * u, '#1d2125', '#8a949c', '#181b1f'); trap(tip + 7 * u, tip, 4 * u, 4 * u); ctx.fill();
+  ctx.strokeStyle = '#050607'; ctx.lineWidth = 1.2 * u; const w2 = 4 * u * tp(tip); ctx.beginPath(); ctx.moveTo(-w2, tip + 2.5 * u + b); ctx.lineTo(w2, tip + 2.5 * u + b); ctx.moveTo(-w2, tip + 4.8 * u + b); ctx.lineTo(w2, tip + 4.8 * u + b); ctx.stroke();
+  // the downward lean: the barrel's far end falls into shade, and its underside shows as a dark edge
+  const sh = ctx.createLinearGradient(0, jy0 + b, 0, tip + b); sh.addColorStop(0, 'rgba(0,4,14,0)'); sh.addColorStop(1, 'rgba(0,4,14,.45)');
+  ctx.fillStyle = sh; trap(jy0, tip, 4.6 * u, 4 * u); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.moveTo(4.6 * u * tp(jy0), jy0 + b); ctx.lineTo(4 * u * tp(tip), tip + b); ctx.lineTo(4 * u * tp(tip) - 1.2 * u, tip + b); ctx.lineTo(4.6 * u * tp(jy0) - 1.6 * u, jy0 + b); ctx.closePath(); ctx.fill();
   // spent shell flying out to the right
   if (s.recoil > 0.05) { const q = 1 - s.recoil; ctx.save(); ctx.translate(9 * u + q * 30 * u, -4 * u + q * 16 * u - Math.sin(q * PI) * 8 * u); ctx.rotate(q * 9); ctx.fillStyle = '#d9b04a'; rr(-1.2 * u, -3 * u, 2.4 * u, 6 * u, 0.8 * u); ctx.fill(); ctx.restore(); }
   // muzzle flash: white-hot core, side jets from the brake, a forward cone, and smoke
@@ -2511,32 +2523,36 @@ function drawBobber(bb) {
 }
 // ---- pond look, moving parts. Drawing only, and no Math.random here (the lab calls drawScene during seeded runs). ----
 function drawPondLight(cam) {
-  // sun patches and caustics play on the bed, so they move with it
+  // on the trench floor far below: slow cold glows, a giant shape gliding through the rift now and then, and faint caustics
   ctx.save(); ctx.translate(cam.x, cam.y);
   ctx.globalCompositeOperation = 'lighter';
-  // neon signs from the city reflected in the water, drifting and slowly changing colour
-  const neon = ['255,63,164', '40,224,255', '255,225,74', '155,92,255', '57,255,160'];
-  for (let i = 0; i < 5; i++) {
-    const x = W * (0.15 + 0.7 * (Math.sin(time * 0.07 * (i + 1) + i * 2) + 1) / 2), y = H * (0.15 + 0.7 * (Math.cos(time * 0.05 * (i + 2) + i) + 1) / 2), r = Math.min(W, H) * 0.34;
-    const c = neon[(i + Math.floor(time / 9 + i * 0.4)) % neon.length], al = 0.07 + 0.03 * Math.sin(time * 1.3 + i * 2);
+  const glow = ['40,224,255', '155,92,255', '57,255,160', '255,63,164'];
+  for (let i = 0; i < 4; i++) {
+    const x = W * (0.3 + 0.4 * (Math.sin(time * 0.05 * (i + 1) + i * 2) + 1) / 2), y = H * (0.1 + 0.8 * (Math.cos(time * 0.04 * (i + 2) + i) + 1) / 2), r = Math.min(W, H) * 0.25;
+    const c = glow[i], al = 0.05 + 0.025 * Math.sin(time * 0.9 + i * 2);
     const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${c},${al})`); g.addColorStop(1, `rgba(${c},0)`);
     ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  // caustics: thin wavering bright lines, the sunlight bent by the ripples
-  ctx.lineWidth = 2 * S; ctx.lineCap = 'round';
-  const step = 70 * S;
-  for (let k = 0; k < 2; k++) {
-    ctx.strokeStyle = k ? 'rgba(255,110,200,.06)' : 'rgba(120,235,255,.07)';
-    for (let row = -1; row * step < H + step; row++) {
-      ctx.beginPath();
-      for (let x = 0; x <= W + 20; x += 20) {
-        const y = row * step + Math.sin(x * 0.018 + time * (k ? 0.9 : 0.7) + row * 1.7) * 18 * S + Math.sin(x * 0.047 - time * 1.1 + row) * 7 * S + (k ? step / 2 : 0);
-        x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-      }
-      ctx.stroke();
-    }
+  ctx.lineWidth = 2 * S; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(120,235,255,.035)';
+  const step = 80 * S;
+  for (let row = -1; row * step < H + step; row++) {
+    ctx.beginPath();
+    for (let x = 0; x <= W + 20; x += 24) { const y = row * step + Math.sin(x * 0.016 + time * 0.6 + row * 1.7) * 18 * S + Math.sin(x * 0.043 - time * 0.9 + row) * 7 * S; x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
   }
   ctx.globalCompositeOperation = 'source-over';
+  // the leviathan: a huge dark shape that glides up the rift every 50 s, far below everything
+  const cyc = 50, u = time / cyc, c = Math.floor(u), t = (u - c) * cyc, dur = 20;
+  if (t < dur) {
+    const q = t / dur, up = pondHash(c * 3.3) < 0.5, L = Math.min(W, H) * 0.55;
+    const y = up ? H + L - q * (H + 2 * L) : -L + q * (H + 2 * L), x = W / 2 + Math.sin(y * 0.006 + 1.3) * W * 0.06 + Math.sin(q * TAU) * 20 * S;
+    const sw = Math.sin(time * 1.4) * 0.12;
+    ctx.save(); ctx.translate(x, y); ctx.rotate((up ? -PI / 2 : PI / 2) + sw * 0.3); ctx.fillStyle = 'rgba(0,2,8,.42)';
+    ell(0, 0, L * 0.5, L * 0.11); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-L * 0.45, 0); ctx.quadraticCurveTo(-L * 0.62, -L * 0.04, -L * 0.7, -L * (0.12 + sw)); ctx.lineTo(-L * 0.6, 0); ctx.lineTo(-L * 0.7, L * (0.12 - sw)); ctx.quadraticCurveTo(-L * 0.62, L * 0.04, -L * 0.45, 0); ctx.fill();
+    for (const sg of [-1, 1]) { ctx.beginPath(); ctx.moveTo(L * 0.1, sg * L * 0.08); ctx.quadraticCurveTo(L * 0.0, sg * L * 0.26, -L * 0.12, sg * L * 0.24); ctx.lineTo(-L * 0.02, sg * L * 0.08); ctx.fill(); }
+    ctx.restore();
+  }
   ctx.restore();
 }
 // slow drift of the "camera" high above the pond; only the bed and the shadows on it move with it, never the fish
@@ -2548,7 +2564,7 @@ function drawFishShadow(f, cam) {
   // fish near the surface throw a wide, faint, far-off shadow; fish near the bed a tight, dark, close one.
   const L = f.len, Hh = f.h, k = f.dead ? Math.max(0, 1 - f.dieT / 0.7) : 1;
   if (k <= 0) return;
-  const hgt = 0.35 + 0.65 * pondHash(Math.floor(f.phase * 1000) + 17); // 0.35 near the bed .. 1 at the surface
+  const hgt = 1 - fishDepth(f) * 0.22; // its depth level: high fish throw a wide faint shadow, deep ones a tight dark one
   const off = (14 + L * 0.16) * S * hgt;
   const x = f.x + off * 0.62 + cam.x, y = f.y + off + cam.y;
   ctx.save(); ctx.translate(x, y); ctx.rotate(f.heading);
@@ -2559,12 +2575,13 @@ function drawFishShadow(f, cam) {
 }
 // seen from high up: cloud shadows sliding over the whole pond, and the sun's glare on the water
 function drawSky(cam) {
-  // two big neon glares (pink and cyan) sliding on the water against the camera drift
+  // shafts of light from the surface far above, slanting down into the trench and swaying slowly
   ctx.globalCompositeOperation = 'lighter';
-  for (const [fx, fy, c, k] of [[0.7, 0.28, '255,63,164', 3], [0.25, 0.72, '40,224,255', -2.5]]) {
-    const gx = W * fx - cam.x * k, gy = H * fy - cam.y * k, gr = Math.min(W, H) * 0.3, al = 0.07 + 0.02 * Math.sin(time * 0.7 + k);
-    const sg = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr); sg.addColorStop(0, `rgba(${c},${al})`); sg.addColorStop(1, `rgba(${c},0)`);
-    ctx.fillStyle = sg; ctx.fillRect(gx - gr, gy - gr, gr * 2, gr * 2);
+  for (let i = 0; i < 5; i++) {
+    const cx = W * (0.12 + 0.19 * i) + Math.sin(time * 0.07 + i * 1.9) * 50 * S - cam.x * 2, w = (60 + 50 * pondHash(i + 3)) * S, lean = 0.35 * W;
+    const al = 0.045 + 0.025 * Math.sin(time * 0.5 + i * 2.3);
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, `rgba(170,225,255,${al})`); g.addColorStop(0.7, `rgba(120,200,255,${al * 0.4})`); g.addColorStop(1, 'rgba(120,200,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx - w / 2, 0); ctx.lineTo(cx + w / 2, 0); ctx.lineTo(cx + w * 0.9 + lean * 0.3, H); ctx.lineTo(cx - w * 0.9 + lean * 0.3, H); ctx.closePath(); ctx.fill();
   }
   ctx.globalCompositeOperation = 'source-over';
 }
@@ -2590,7 +2607,7 @@ function makeClouds() {
     const lc = lit.getContext('2d');
     for (let i = 0; i < 26; i++) {
       const x = cw * (0.15 + 0.7 * r()), y = chh * (0.3 + 0.4 * r()) + (r() - 0.5) * 60, rad = 40 + r() * 90;
-      const g = lc.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(0.6, 'rgba(255,255,255,.18)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      const g = lc.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, 'rgba(90,170,220,.55)'); g.addColorStop(0.6, 'rgba(60,140,200,.18)'); g.addColorStop(1, 'rgba(60,140,200,0)');
       lc.fillStyle = g; lc.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
     // fade every edge to nothing so a cloud never shows the sprite's box
@@ -2620,67 +2637,56 @@ function drawClouds(cam) {
   const night = director && director.scene && director.scene.dark ? 0.6 : 1;
   for (let i = 0; i < 5; i++) {
     const c = cloudPos(i);
-    ctx.globalAlpha = (0.34 + 0.12 * pondHash(i * 11)) * night; // see-through: the fish below always show
+    ctx.globalAlpha = (0.2 + 0.1 * pondHash(i * 11)) * night; // see-through: the fish below always show
     ctx.drawImage(cloudSprites[c.spr].lit, c.x - cam.x * 2.5, c.y - cam.y * 2.5, c.w, c.h);
   }
   ctx.globalAlpha = 1;
 }
 let fireflySprite = null;
 function drawPondSurface() {
-  // pollen and seeds floating on top (these are the old bubbles, same movement)
+  // marine snow: specks drifting through the water between us and the deep (the old bubbles, same movement)
   ctx.globalCompositeOperation = 'lighter';
-  if (!fireflySprite) { // drawn once, then stamped for every firefly
-    fireflySprite = document.createElement('canvas'); fireflySprite.width = fireflySprite.height = 64;
-    const fc = fireflySprite.getContext('2d'), fg = fc.createRadialGradient(32, 32, 0, 32, 32, 32);
-    fg.addColorStop(0, 'rgba(240,255,150,1)'); fg.addColorStop(0.25, 'rgba(200,255,100,.6)'); fg.addColorStop(1, 'rgba(160,255,80,0)');
-    fc.fillStyle = fg; fc.fillRect(0, 0, 64, 64);
+  if (!fireflySprite) {
+    fireflySprite = document.createElement('canvas'); fireflySprite.width = fireflySprite.height = 32;
+    const fc = fireflySprite.getContext('2d'), fg = fc.createRadialGradient(16, 16, 0, 16, 16, 16);
+    fg.addColorStop(0, 'rgba(230,245,255,1)'); fg.addColorStop(0.35, 'rgba(200,230,255,.45)'); fg.addColorStop(1, 'rgba(180,220,255,0)');
+    fc.fillStyle = fg; fc.fillRect(0, 0, 32, 32);
   }
-  for (const b of bubbles) { // fireflies (the old bubbles, same movement), each blinking on its own beat
-    const on = 0.35 + 0.65 * Math.max(0, Math.sin(time * (1.5 + b.r * 0.4) + b.v)), r = (3 + b.r) * S * 2.2;
-    ctx.globalAlpha = 0.9 * on; ctx.drawImage(fireflySprite, b.x - r, b.y - r, r * 2, r * 2);
+  for (const b of bubbles) {
+    const r = (1.2 + b.r * 0.7) * S * 2, al = 0.25 + 0.2 * Math.sin(time * 0.8 + b.v);
+    ctx.globalAlpha = al; ctx.drawImage(fireflySprite, b.x - r, b.y - r, r * 2, r * 2);
   }
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
-  // ripples where something touched the surface
-  ctx.lineWidth = 1.5 * S;
-  for (let i = 0; i < 7; i++) {
-    const p = 3.2 + i * 0.7, u = time / p + i * 0.37, c = Math.floor(u), fr = u - c;
-    const x = W * (0.12 + 0.76 * pondHash(i * 131 + c)), y = H * (0.1 + 0.8 * pondHash(i * 71 + c * 3.1));
-    for (let ring = 0; ring < 2; ring++) {
-      const r = (6 + 70 * fr) * S * (ring ? 0.6 : 1), al = (1 - fr) * (ring ? 0.22 : 0.32);
-      ctx.strokeStyle = `rgba(140,235,255,${al})`; ell(x, y, r, r * 0.92); ctx.stroke();
-    }
+}
+// fish swim in four depth levels: 0 near us, 3 down in the abyss. Fixed per fish (from its phase). Bosses and specials
+// stay near the top so they always read clearly, big fish no deeper than level 1. Drawing only: every fish is hit the same.
+function fishDepth(f) {
+  const g = f.type.group;
+  if (g === 'boss' || g === 'special') return 0;
+  const lv = Math.min(3, Math.floor(pondHash(Math.floor(f.phase * 1000) + 17) * 4));
+  return g === 'big' ? Math.min(1, lv) : lv;
+}
+const DEPTH_SCALE = [1, 0.93, 0.86, 0.79], DEPTH_FOG = [0, 0.28, 0.48, 0.64], DEPTH_ALPHA = [1, 0.95, 0.86, 0.74];
+let depthCv = null;
+function drawFishLevel(list, k) {
+  for (const f of list) { ctx.save(); ctx.translate(f.x, f.y); ctx.scale(k, k); ctx.translate(-f.x, -f.y); drawFish(f); ctx.restore(); }
+}
+function drawFishByDepth() {
+  const levels = [[], [], [], []];
+  for (const f of fish) levels[fishDepth(f)].push(f);
+  if (!depthCv) depthCv = document.createElement('canvas');
+  if (depthCv.width !== cv.width || depthCv.height !== cv.height) { depthCv.width = cv.width; depthCv.height = cv.height; }
+  const main = ctx, dc = depthCv.getContext('2d');
+  for (let lv = 3; lv >= 1; lv--) {
+    if (!levels[lv].length) continue;
+    dc.setTransform(1, 0, 0, 1, 0, 0); dc.clearRect(0, 0, depthCv.width, depthCv.height); dc.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx = dc; try { drawFishLevel(levels[lv], DEPTH_SCALE[lv]); } finally { ctx = main; }
+    // cold blue water between us and them: tint only the fish, then lay them in a little see-through
+    dc.globalCompositeOperation = 'source-atop'; dc.fillStyle = `rgba(4,22,48,${DEPTH_FOG[lv]})`; dc.fillRect(0, 0, W, H); dc.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = DEPTH_ALPHA[lv]; ctx.drawImage(depthCv, 0, 0, W, H); ctx.globalAlpha = 1;
   }
-  // leaves drifting across on the surface
-  const leafCols = ['#ffb7d5', '#ff8fc0', '#ffd1e3', '#ff9fcf', '#ffc4dd', '#ff7ab6']; // cherry blossom petals
-  for (let i = 0; i < 6; i++) {
-    const v = (5 + 5 * pondHash(i + 9)) * S, span = W + 120 * S, dir = i % 2 ? 1 : -1;
-    let x = (pondHash(i) * span + dir * time * v) % span; if (x < 0) x += span; x -= 60 * S;
-    const y = H * (0.12 + 0.76 * pondHash(i + 3)) + Math.sin(time * 0.2 + i) * 22 * S;
-    drawLeaf(x, y, (9 + 5 * pondHash(i + 5)) * S, i + time * 0.06 * dir, leafCols[i]);
-  }
-  // a dragonfly that darts across now and then
-  const cyc = 38, u = time / cyc, c = Math.floor(u), t = (u - c) * cyc, dur = 8;
-  if (t < dur) {
-    const q = t / dur, fromLeft = pondHash(c * 7.3) < 0.5;
-    const y0 = H * (0.2 + 0.6 * pondHash(c * 3.7)), y1 = H * (0.2 + 0.6 * pondHash(c * 5.1));
-    // darts and hovers: progress moves in steps with short pauses
-    const e = q + Math.sin(q * TAU * 3) * 0.035;
-    const sx = fromLeft ? -40 * S : W + 40 * S, ex2 = fromLeft ? W + 40 * S : -40 * S;
-    const x = sx + (ex2 - sx) * e, y = y0 + (y1 - y0) * e + Math.sin(q * TAU * 2.3) * 60 * S;
-    const head = Math.atan2((y1 - y0) / (ex2 - sx) + Math.cos(q * TAU * 2.3) * 0.2, 1) + (fromLeft ? 0 : PI);
-    const sc = 1.1 * S;
-    ctx.save(); ctx.translate(x + 14 * S, y + 22 * S); ctx.rotate(head); ctx.fillStyle = 'rgba(4,22,16,.2)';
-    ell(0, 0, 16 * sc, 3 * sc); ctx.fill(); ell(2 * sc, -9 * sc, 3 * sc, 10 * sc); ctx.fill(); ell(2 * sc, 9 * sc, 3 * sc, 10 * sc); ctx.fill(); ctx.restore();
-    ctx.save(); ctx.translate(x, y); ctx.rotate(head);
-    const flick = 0.75 + 0.25 * Math.sin(time * 60);
-    ctx.fillStyle = 'rgba(220,240,255,.45)';
-    for (const [wx, sg, len] of [[4, -1, 13], [4, 1, 13], [-1, -1, 11], [-1, 1, 11]]) { ctx.save(); ctx.translate(wx * sc, 0); ctx.rotate(sg * (0.25 + (wx < 0 ? 0.2 : 0))); ell(0, sg * len * 0.5 * sc * flick, 2.6 * sc, len * 0.5 * sc * flick); ctx.fill(); ctx.restore(); }
-    ctx.strokeStyle = '#1f8fb0'; ctx.lineWidth = 2.4 * sc; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-16 * sc, 0); ctx.lineTo(6 * sc, 0); ctx.stroke();
-    ctx.fillStyle = '#2aa7c9'; ell(8 * sc, 0, 3.2 * sc, 3.4 * sc); ctx.fill();
-    ctx.fillStyle = '#0d3b4a'; ell(9 * sc, -1.6 * sc, 1.2 * sc, 1.2 * sc); ctx.fill(); ell(9 * sc, 1.6 * sc, 1.2 * sc, 1.2 * sc); ctx.fill();
-    ctx.restore();
-  }
+  drawFishLevel(levels[0], 1);
 }
 function drawScene() {
   // the pond bed lies deep below: drawn a little larger and shifted against the slow camera drift (parallax)
@@ -2690,14 +2696,13 @@ function drawScene() {
   if (sh > 0) ctx.translate(Math.sin(time * 87) * sh * 22 * S, Math.cos(time * 71) * sh * 18 * S);
   ctx.drawImage(bgBed, px(-m + cam.x), px(-m + cam.y), bgBed.width / DPR, bgBed.height / DPR);
   drawPondLight(cam);
-  drawCloudShadows(cam);
   for (const f of fish) drawFishShadow(f, cam);
   ctx.drawImage(bg, 0, 0, W, H);
   if (season.def.tint) { ctx.fillStyle = season.def.tint; ctx.fillRect(0, 0, W, H); }
   if (director.scene && director.scene.dark) { const k = clamp(Math.min(director.sceneT, director.sceneDur - director.sceneT) / 3, 0, 1); ctx.fillStyle = `rgba(0,8,20,${0.45 * k})`; ctx.fillRect(0, 0, W, H); }
   for (const bb of bobbers) drawBobber(bb);
   for (const k of inks) { const q = k.t / 1.6; ctx.fillStyle = `rgba(20,12,30,${0.55 * (1 - q)})`; ell(k.x, k.y, k.r * (0.6 + q), k.r * (0.6 + q) * 0.8); ctx.fill(); ell(k.x + k.r * 0.4, k.y - k.r * 0.2, k.r * (0.3 + q * 0.6), k.r * (0.3 + q * 0.6)); ctx.fill(); }
-  for (const f of fish) drawFish(f);
+  drawFishByDepth();
   drawPondSurface();
   drawSky(cam);
   drawClouds(cam);
@@ -2720,19 +2725,28 @@ function drawScene() {
     ctx.fillStyle = `rgba(255,255,255,${0.5 * up})`; ell(n.x, n.y, (5 + up * 9 * big2) * S, (5 + up * 9 * big2) * S); ctx.fill();
     ctx.globalAlpha = 1;
   }
+  // rock dust and sparks where a shot glanced off a trench wall
+  chips = chips.filter(c => time - c.t0 < 0.45);
+  for (const c of chips) {
+    const k = (time - c.t0) / 0.45;
+    ctx.fillStyle = `rgba(150,170,200,${0.5 * (1 - k)})`;
+    for (let i = 0; i < 6; i++) { const a = pondHash(i + Math.floor(c.x) * 0.31 + Math.floor(c.y)) * TAU, d = (4 + k * 22) * S * (0.6 + 0.6 * pondHash(i * 7)); ell(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, (3 + k * 5) * S, (3 + k * 5) * S); ctx.fill(); }
+    ctx.fillStyle = `rgba(255,230,150,${1 - k})`; for (let i = 0; i < 5; i++) { const a = pondHash(i * 3 + Math.floor(c.y) * 0.7) * TAU, d = k * 30 * S; ell(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, 1.4 * S, 1.4 * S); ctx.fill(); }
+  }
   for (const b of bullets) {
-    // shots dive from the guns down to the water: big and high at first (shadow far off), then low at the surface
-    const alt = clamp(1 - (4 - b.life) / 0.55, 0, 1), sc = 1 + alt * 0.7;
+    // shots plunge into the trench: fired from up here, they get smaller, dimmer and bluer the deeper they go
+    const dep = clamp((4 - b.life) / 2.2, 0, 1), sc = 1.15 - dep * 0.5;
     const a = Math.atan2(b.vy, b.vx), len = (14 + b.lvl * 2) * S * sc, wd = (5 + b.lvl * 0.8) * S * sc;
-    const so = (4 + alt * 34) * S;
-    // tracer streak behind the round
-    const tl = (30 + alt * 40) * S, sp2 = Math.hypot(b.vx, b.vy) || 1, tx = b.x - b.vx / sp2 * tl, ty = b.y - b.vy / sp2 * tl;
-    const tg = ctx.createLinearGradient(tx, ty, b.x, b.y); tg.addColorStop(0, 'rgba(255,240,200,0)'); tg.addColorStop(1, 'rgba(255,240,200,.55)');
-    ctx.strokeStyle = tg; ctx.lineWidth = (2 + alt * 2) * S; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(b.x, b.y); ctx.stroke();
-    ctx.save(); ctx.translate(b.x + so * 0.62, b.y + so); ctx.rotate(a); ctx.fillStyle = `rgba(2,18,14,${0.3 - alt * 0.12})`; rr(-len / 2, -wd / 2, len, wd, wd / 2); ctx.fill(); ctx.restore();
-    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(a); ctx.shadowColor = b.seat.color; ctx.shadowBlur = 10 * S * sc;
+    // a trail of little bubbles behind the round
+    const sp2 = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / sp2, uy = b.vy / sp2;
+    ctx.fillStyle = `rgba(200,235,255,${0.5 - dep * 0.25})`;
+    for (let i = 1; i <= 5; i++) { const d = i * 9 * S * sc, wob = Math.sin(time * 20 + i * 2.1 + b.x * 0.05) * 2.5 * S; ell(b.x - ux * d - uy * wob, b.y - uy * d + ux * wob, (2.2 - i * 0.3) * S * sc, (2.2 - i * 0.3) * S * sc); ctx.fill(); }
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(a); ctx.globalAlpha = 1 - dep * 0.35;
+    ctx.shadowColor = b.seat.color; ctx.shadowBlur = 10 * S * sc;
     ctx.fillStyle = b.seat.color; rr(-len / 2, -wd / 2, len, wd, wd / 2); ctx.fill();
-    ctx.shadowBlur = 0; ctx.fillStyle = '#fff'; rr(-len / 4, -wd / 5, len / 2, wd / 2.5, wd / 5); ctx.fill(); ctx.restore();
+    ctx.shadowBlur = 0; ctx.fillStyle = '#fff'; rr(-len / 4, -wd / 5, len / 2, wd / 2.5, wd / 5); ctx.fill();
+    if (dep > 0) { ctx.fillStyle = `rgba(10,50,100,${dep * 0.5})`; rr(-len / 2, -wd / 2, len, wd, wd / 2); ctx.fill(); }
+    ctx.restore();
   }
   ctx.restore(); // end of the shaken view: seats and text stay still
   for (const s of seats) if ((settings.seatInput[s.i] || 'auto') !== 'none') drawSeat(s);
