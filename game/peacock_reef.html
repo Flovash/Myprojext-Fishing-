@@ -518,11 +518,12 @@ function sfx(name) {
 }
 
 // ================= MUSIC =================
-// An original dark, cinematic war song played live by the browser, Japanese style: a taiko ensemble (odaiko booms,
-// shime-daiko rolls), deep 808 sub-bass with slides, trap hi-hats, a dark "ahh" choir, a koto ostinato with echo,
-// a shakuhachi lead and a temple bell, in the "in" scale, in a big hall. 16-bar cycle: intro, build, drop.
+// An original dark, cinematic anthem played live by the browser (slow 100 bpm stomp, in the spirit of big film-soundtrack
+// rap anthems, but its own tune), Japanese style: rolling taiko toms in three pitches, deep 808 sub-bass with slides,
+// stomping claps, dark synth-brass stabs, a low drone, a dark "ahh" choir, a koto ostinato with echo, a sung-like
+// shakuhachi hook and a temple bell, in the "in" scale, in a big hall. 16-bar cycle: intro, build, drop.
 // Boss waves stay in the drop; night scenes stay quiet. Its own seeded numbers (never Math.random); never runs in the lab.
-const music = {gain: null, verb: null, dly: null, next: 0, step: 0, bar: 0, rng: null, lead: [], timer: 0, bpm: 140, noise: null};
+const music = {gain: null, verb: null, dly: null, next: 0, step: 0, bar: 0, rng: null, lead: [], timer: 0, bpm: 100, noise: null};
 const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
 const IN = [0, 1, 5, 7, 8]; // in scale on D: D Eb G A Bb
 const inNote = (deg, base = 62) => { const n = IN.length, o = Math.floor(deg / n), d = ((deg % n) + n) % n; return base + IN[d] + 12 * o; };
@@ -662,6 +663,35 @@ function shinobue(t, midi, dur, vol, trill) {
   o.connect(g); out(g, 0.45, 0.3); o.start(t); o.stop(t + dur + 0.02);
   noise(t, 0.08, vol * 0.5, hz * 2.5, 'bandpass', 0.3, 4);
 }
+// taiko toms: three tuned drums (low, mid, high), a deep boom that falls in pitch
+function tom(t, hz, vol) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(hz * 0.55, t + 0.35);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+  o.connect(g); out(g, 0.4); o.start(t); o.stop(t + 0.65);
+  noise(t, 0.05, vol * 0.45, hz * 6, 'bandpass', 0.3, 1.2);
+}
+// dark synth brass: detuned saws, a filter that opens on the attack and closes, like a film-score stab
+function brass(t, midis, dur, vol) {
+  const f = actx.createBiquadFilter(), g = actx.createGain();
+  f.type = 'lowpass'; f.Q.value = 2; f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(2600, t + 0.05); f.frequency.exponentialRampToValueAtTime(650, t + Math.max(0.2, dur));
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.setValueAtTime(vol * 0.8, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.15);
+  f.connect(g); out(g, 0.5);
+  for (const m of midis) for (const det of [-12, 10]) { const o = actx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = midiHz(m); o.detune.value = det; o.connect(f); o.start(t); o.stop(t + dur + 0.2); }
+}
+// low drone under everything: a dark, filtered saw that swells and fades over two bars
+function drone(t, midi, dur, vol) {
+  const f = actx.createBiquadFilter(), g = actx.createGain(); f.type = 'lowpass'; f.frequency.value = 380;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.3); g.gain.setValueAtTime(vol, t + dur * 0.8); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  f.connect(g); out(g, 0.3);
+  for (const det of [-7, 6]) { const o = actx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = midiHz(midi); o.detune.value = det; o.connect(f); o.start(t); o.stop(t + dur + 0.05); }
+}
+// the tom groove, one bar of 16ths: [step, drum 0 low / 1 mid / 2 high]
+const TOMS = [[0, 0], [3, 1], [6, 1], [7, 2], [10, 0], [12, 1], [13, 2], [14, 2], [15, 1]];
+const TOM_HZ = [72, 112, 165];
+// the hook: an original sung-like phrase over four bars, [step, scale degree above D4, length in steps]
+const HOOK = [[0, 5, 6], [6, 4, 2], [8, 3, 8], [20, 4, 4], [24, 5, 4], [28, 6, 4],
+              [32, 7, 6], [38, 6, 2], [40, 5, 6], [46, 4, 2], [48, 3, 12], [60, 2, 4]];
 const KOTO = [0, 3, 4, 3, 5, 3, 4, 3, 0, 3, 4, 3, 6, 4, 3, 1]; // the ostinato, in scale degrees above D4
 function newLead() { const l = []; let d = 5; for (let i = 0; i < 8; i++) { d = clamp(d + Math.round((music.rng() - 0.5) * 3), 3, 9); l.push(music.rng() < 0.3 ? null : d); } return l; }
 function musicStep(t) {
@@ -673,22 +703,34 @@ function musicStep(t) {
   if (s === 0 && bar % 2 === 0) choir(t, [root + 24, root + 31, root + 36].concat(chordI === 0 ? [root + 37] : []), beat * 8, (sec === 'drop' ? 0.05 : 0.04) * night);
   // koto ostinato: 8ths in the intro and build, 16ths in the drop
   if (sec === 'drop' || s % 2 === 0) koto(t, inNote(KOTO[s] + (chordI === 1 ? -1 : chordI === 2 ? -2 : chordI === 3 ? -1 : 0)), (s % 4 === 0 ? 0.09 : 0.06) * night);
-  // taiko
-  if (sec !== 'intro' && s === 0) odaiko(t, 0.55);
+  // drone and brass: the dark floor of the song
+  if (s === 0 && bar % 2 === 0) drone(t, root + 12, beat * 8, (sec === 'intro' ? 0.05 : 0.07) * night);
+  if (sec === 'build' && s === 0 && bar % 2 === 0) brass(t, [root + 12, root + 19, root + 24], beat * 3, 0.05 * night);
+  // taiko: slow booms in the intro, the rolling tom groove growing through the build, full in the drop
   if (sec === 'intro' && s === 0 && bar % 2 === 0) odaiko(t, 0.35 * night);
-  if (sec === 'build') { const roll = (bar % 4) / 4; if (s % 2 === 0 || (bar % 4 === 3 && s >= 8)) shime(t, (0.08 + roll * 0.12 + s / 160) * night); if (bar % 4 === 3 && s === 12) odaiko(t, 0.5); }
+  if (sec === 'intro' && bar % 4 === 3 && (s === 10 || s === 14)) tom(t, TOM_HZ[s === 10 ? 1 : 0], 0.25 * night);
+  const tm = TOMS.find(x => x[0] === s);
+  if (sec === 'build' && tm) tom(t, TOM_HZ[tm[1]], (0.18 + (bar % 4) * 0.06) * night);
+  if (sec === 'build') { if (bar % 4 === 3 && s >= 8) shime(t, (0.1 + s / 100) * night); if (bar % 4 === 3 && s === 12) odaiko(t, 0.5); }
   if (sec === 'drop') {
-    // 808 pattern with a slide into the next chord at the end of every 2nd bar
-    const hits = mood === 'boss' ? [0, 3, 6, 8, 10, 14] : [0, 6, 10];
-    if (hits.includes(s)) { const last = bar % 2 === 1 && s === hits[hits.length - 1]; k808(t, root, st * (last ? 4 : 3) * 1.1, 0.5, last ? nextRoot : 0); }
-    if (s === 8) { clap(t, 0.28); odaiko(t, 0.4); }
-    if (s === 4 || s === 12) shime(t, 0.1);
-    // trap hats: 16ths, with a triplet roll at the end of every other bar
-    if (bar % 2 === 1 && s >= 14) for (let k = 0; k < 3; k++) hat(t + k * st / 3, 0.05 + k * 0.01);
-    else hat(t, s % 4 === 2 ? 0.07 : 0.04);
-    if (mood === 'boss' && s % 4 === 2) odaiko(t, 0.28);
-    // shakuhachi lead in the second half of the drop
-    if (bar % 16 >= 12 || mood === 'boss') { const d = music.lead[s / 2]; if (s % 2 === 0 && d != null && (s % 4 === 0 || music.rng() < 0.4)) shakuhachi(t, inNote(d, 62), beat * (s % 4 === 0 ? 1.5 : 0.7), 0.08, music.rng() < 0.4); }
+    if (tm) tom(t, TOM_HZ[tm[1]], tm[1] === 0 ? 0.42 : 0.34);
+    if (s === 0) odaiko(t, 0.55);
+    // 808 locked to the low toms, sliding into the next chord at the end of every 2nd bar
+    const hits = mood === 'boss' ? [0, 3, 7, 10, 14] : [0, 7, 10];
+    if (hits.includes(s)) { const last = bar % 2 === 1 && s === hits[hits.length - 1]; k808(t, root, st * (last ? 6 : 3) * 1.1, 0.55, last ? nextRoot : 0); }
+    // the stomp: big claps on 2 and 4
+    if (s === 4 || s === 12) { clap(t, 0.32); shime(t, 0.08); }
+    // dark brass stabs on the syncopation
+    if (s === 0) brass(t, [root + 12, root + 19, root + 24], st * 3, 0.07);
+    if (s === 10) brass(t, [root + 12, root + 19, root + 24], st * 2, 0.06);
+    if (bar % 2 === 1 && s === 14) brass(t, [nextRoot + 12, nextRoot + 19, nextRoot + 24], st * 2, 0.06);
+    // hats: steady 8ths, a quick roll at the end of every 4th bar
+    if (bar % 4 === 3 && s >= 14) for (let k = 0; k < 3; k++) hat(t + k * st / 3, 0.04 + k * 0.01);
+    else if (s % 2 === 0) hat(t, s % 4 === 2 ? 0.06 : 0.035);
+    if (mood === 'boss' && s % 4 === 2) odaiko(t, 0.25);
+    // the shakuhachi sings the hook through the whole drop
+    const hs = (bar % 4) * 16 + s, h = HOOK.find(x => x[0] === hs);
+    if (h) shakuhachi(t, inNote(h[1], 62), st * h[2] * 0.95, 0.1, h[2] >= 6);
   }
   // festival and theatre: clappers before each new section, shouts on the big hits, gong in the drop, flute in the build
   if (bar % 4 === 3 && s === 12) hyoshigi(t, 0.16 * night);
