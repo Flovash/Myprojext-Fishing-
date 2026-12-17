@@ -2448,7 +2448,11 @@ function drawFish(f) {
 // A real-looking mounted machine gun seen from above: armoured shield, receiver with spade grips, ammo box and feed belt,
 // perforated barrel jacket and a muzzle brake. The muzzle sits exactly where shoot() spawns the bullet (barrelLen * S).
 function drawMachineGun(s, lvl, rec) {
-  const u = S, tip = -barrelLen(s, lvl) * u, b = rec; // the barrel shortens as it tips down // b: recoil pushes the gun back toward the player
+  // Like a crane arm: the gun pivots on its mount, so as the barrel tips DOWN into the water the back end (receiver,
+  // grips, ammo box) swings UP toward us and looks bigger, while the barrel points away and looks shorter.
+  const tilt = clamp(((s.angVis ?? gunAng(s)) - 25) / 63, 0, 1), rk = 1 + 0.38 * tilt;
+  ctx.save(); ctx.scale(rk, rk);
+  const u = S, tip = -barrelLen(s, lvl) * u / rk, b = rec; // the muzzle stays where the round comes out // b: recoil pushes the gun back toward the player
   const metal = (x0, x1, c0, c1, c2) => { const g = ctx.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, c0); g.addColorStop(0.45, c1); g.addColorStop(1, c2); return g; };
   // ammo box and feed belt (left side)
   ctx.fillStyle = metal(-24 * u, -12 * u, '#3f4d24', '#7d8f4a', '#2e3a1a'); rr(-24 * u, -8 * u + b * 0.3, 12 * u, 17 * u, 1.5 * u); ctx.fill();
@@ -2480,7 +2484,6 @@ function drawMachineGun(s, lvl, rec) {
   ctx.fillStyle = metal(-2.4 * u, 2.4 * u, '#30363c', '#b8c1c9', '#262b30'); trap(jy1, tip + 6 * u, 2.4 * u, 2.4 * u); ctx.fill();
   ctx.fillStyle = metal(-4 * u, 4 * u, '#1d2125', '#8a949c', '#181b1f'); trap(tip + 7 * u, tip, 4 * u, 4 * u); ctx.fill();
   ctx.strokeStyle = '#050607'; ctx.lineWidth = 1.2 * u; const w2 = 4 * u * tp(tip); ctx.beginPath(); ctx.moveTo(-w2, tip + 2.5 * u + b); ctx.lineTo(w2, tip + 2.5 * u + b); ctx.moveTo(-w2, tip + 4.8 * u + b); ctx.lineTo(w2, tip + 4.8 * u + b); ctx.stroke();
-  { const av = (s.angVis ?? gunAng(s)) * PI / 180, bw = 2.6 * u * tp(tip); ctx.fillStyle = '#020304'; ell(0, tip + b, bw, Math.max(0.4 * u, bw * Math.sin(av))); ctx.fill(); } // the bore, end-on when steep
   // the downward lean: the barrel's far end falls into shade, and its underside shows as a dark edge
   const sh = ctx.createLinearGradient(0, jy0 + b, 0, tip + b); sh.addColorStop(0, 'rgba(0,4,14,0)'); sh.addColorStop(1, 'rgba(0,4,14,.45)');
   ctx.fillStyle = sh; trap(jy0, tip, 4.6 * u, 4 * u); ctx.fill();
@@ -2498,6 +2501,7 @@ function drawMachineGun(s, lvl, rec) {
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = `rgba(160,165,180,${0.3 * k})`; ell(5 * u, y - fr * 0.9, fr * 0.7, fr * 0.5); ctx.fill();
   }
+  ctx.restore();
 }
 function drawSeat(s) {
   const pw = s.plateW, ph = 42 * S, P = pivotDist();
