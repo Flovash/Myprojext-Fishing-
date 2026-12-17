@@ -392,6 +392,8 @@ const SHELF1 = y => W / 3 + Math.sin(y * 0.012) * 18 * S + Math.sin(y * 0.031 + 
 const SHELF2 = y => W * 2 / 3 + Math.sin(y * 0.01 + 2) * 20 * S + Math.sin(y * 0.027) * 9 * S;
 const TRENCH_X = y => W * 0.83 + Math.sin(y * 0.007 + 0.5) * W * 0.022 + Math.sin(y * 0.023) * 8 * S;
 const TRENCH_W = y => W * 0.045 + Math.sin(y * 0.015) * 6 * S;
+const FLOOR_K = [0.9, 0.78, 0.64]; // how big each shelf floor looks from above: deeper = smaller, toward the centre
+const floorAt = (x, y, k) => [W / 2 + (x - W / 2) * k, H / 2 + (y - H / 2) * k];
 function floorDepth(x, y) { return Math.abs(x - TRENCH_X(y)) < TRENCH_W(y) ? 3 : x < SHELF1(y) ? 0 : x < SHELF2(y) ? 1 : 2; }
 function drawBackground() {
   bg.width = cv.width; bg.height = cv.height;
@@ -405,55 +407,72 @@ function drawBackground() {
   for (let i = 0; i < 2512; i++) Math.random();
   const wall = 78 * S; // width of the near cliff tops on the left and right
   const GLOW = ['40,224,255', '155,92,255', '57,255,160', '255,63,164'];
-  // each shelf: its own water colour (deeper = darker, colder), then texture
+  // THE BOX, in perspective. We look straight down into a deep tank from above its centre: anything deeper is drawn
+  // closer to the centre and smaller (k = how big it looks at that depth). The screen edges are the top of the walls.
+  const cx = W / 2, cy = H / 2, PJ = (x, y, k) => [cx + (x - cx) * k, cy + (y - cy) * k];
   const SHELF_COL = [['#9cc3b0', '#86b1a2'], ['#5b8c92', '#4d7b84'], ['#2e5468', '#264759']]; // sand seen through ever more water
-  const shelfPath = (k) => { b.beginPath(); const xa = y => k === 0 ? -5 : k === 1 ? SHELF1(y) : SHELF2(y), xb = y => k === 0 ? SHELF1(y) : k === 1 ? SHELF2(y) : W + 5;
-    b.moveTo(xa(0), -5); for (let y = 0; y <= H + 8; y += 8) b.lineTo(xa(y), y); for (let y = H + 8; y >= -8; y -= 8) b.lineTo(xb(y), y); b.closePath(); };
-  for (let k = 0; k < 3; k++) {
+  const xa = (k, y) => k === 0 ? -2 : k === 1 ? SHELF1(y) : SHELF2(y), xb = (k, y) => k === 0 ? SHELF1(y) : k === 1 ? SHELF2(y) : W + 2;
+  b.fillStyle = '#020814'; b.fillRect(0, 0, W, H);
+  // one shelf floor: drawn flat, then shrunk toward the centre by its depth
+  const floor = k => {
+    b.save(); b.translate(cx, cy); b.scale(FLOOR_K[k], FLOOR_K[k]); b.translate(-cx, -cy);
+    b.beginPath(); b.moveTo(xa(k, -4), -4); for (let y = -4; y <= H + 8; y += 8) b.lineTo(xa(k, y), y); for (let y = H + 8; y >= -8; y -= 8) b.lineTo(xb(k, y), y); b.closePath(); b.clip();
     const g = b.createLinearGradient(0, 0, 0, H); g.addColorStop(0, SHELF_COL[k][0]); g.addColorStop(0.5, SHELF_COL[k][1]); g.addColorStop(1, SHELF_COL[k][0]);
-    b.fillStyle = g; shelfPath(k); b.fill();
+    b.fillStyle = g; b.fillRect(-10, -10, W + 20, H + 20);
+    for (let i = 0; i < 3500; i++) { const x = rr(0, W), y = rr(0, H); b.fillStyle = R() < 0.5 ? `rgba(255,245,215,${[0.22, 0.12, 0.07][k]})` : `rgba(40,50,40,${[0.18, 0.12, 0.08][k]})`; b.fillRect(x, y, rr(0.8, 1.8) * S, rr(0.8, 1.8) * S); }
+    for (let i = 0; i < 90; i++) { const y0 = rr(0, H), x0 = rr(0, W), len = rr(30, 90) * S, pts = []; for (let j = 0; j <= 6; j++) pts.push([x0 + len * j / 6, y0 + Math.sin(j * 1.1 + i) * 4 * S]); brush(pts, rr(1, 2.2) * S, `rgba(255,248,225,${[0.3, 0.16, 0.08][k]})`, 'both', b); brush(pts.map(([x, y]) => [x, y + 2 * S]), rr(0.8, 1.6) * S, `rgba(40,60,50,${[0.2, 0.12, 0.06][k]})`, 'both', b); }
+    for (let i = 0; i < 80; i++) { const x = rr(0, W), y = rr(0, H), r = rr(3, 12) * S, lit = [0.5, 0.3, 0.15][k]; const sg = b.createRadialGradient(x - r * 0.3, y - r * 0.4, 0, x, y, r); sg.addColorStop(0, `rgba(170,215,240,${lit})`); sg.addColorStop(1, 'rgba(4,14,30,.55)'); b.fillStyle = sg; b.beginPath(); b.ellipse(x, y, r, r * rr(0.6, 0.9), rr(0, PI), 0, TAU); b.fill(); }
+    if (k < 2) for (let i = 0; i < 30; i++) { const x = rr(0, W), y = rr(0, H), c = GLOW[(R() * GLOW.length) | 0]; for (let n = 0; n < 5; n++) { const a2 = rr(0, TAU), len = rr(6, 16) * S; brush([[x, y], [x + Math.cos(a2) * len * 0.5, y + Math.sin(a2) * len * 0.5], [x + Math.cos(a2) * len, y + Math.sin(a2) * len]], rr(1, 2) * S, `rgba(${c},${k ? 0.35 : 0.6})`, 'end', b); } }
+    // a faint 1-metre grid on the floor, so its size and depth read at a glance
+    b.strokeStyle = `rgba(255,255,255,${[0.1, 0.08, 0.06][k]})`; b.lineWidth = 1 * S;
+    for (let x = 0; x <= W; x += 60 * S) { b.beginPath(); b.moveTo(x, 0); b.lineTo(x, H); b.stroke(); }
+    for (let y = 0; y <= H; y += 60 * S) { b.beginPath(); b.moveTo(0, y); b.lineTo(W, y); b.stroke(); }
+    b.restore();
+  };
+  // a wall between two depths along a line of points (x,y): a band from depth kTop to kBot, with depth lines on it
+  const wallBand = (pts, kTop, kBot, col0, col1) => {
+    const top = pts.map(([x, y]) => PJ(x, y, kTop)), bot = pts.map(([x, y]) => PJ(x, y, kBot));
+    b.beginPath(); top.forEach(([x, y], i) => i ? b.lineTo(x, y) : b.moveTo(x, y)); for (let i = bot.length - 1; i >= 0; i--) b.lineTo(bot[i][0], bot[i][1]); b.closePath();
+    const [tx, ty] = top[(top.length / 2) | 0], [bx, by] = bot[(bot.length / 2) | 0], g = b.createLinearGradient(tx, ty, bx, by); g.addColorStop(0, col0); g.addColorStop(1, col1);
+    b.fillStyle = g; b.fill();
+    b.save(); b.clip();
+    // depth lines: rings at even steps down the wall
+    for (let i = 1; i < 6; i++) { const kk = kTop + (kBot - kTop) * i / 6, ln = pts.map(([x, y]) => PJ(x, y, kk)); brush(ln, 1.2 * S, `rgba(170,220,250,${0.32 - i * 0.035})`, 'none', b); }
+    // grid lines running straight down the wall
+    for (let i = 0; i < pts.length; i += 6) { const [x1, y1] = top[i], [x2, y2] = bot[i]; b.strokeStyle = 'rgba(170,220,250,.16)'; b.lineWidth = 1 * S; b.beginPath(); b.moveTo(x1, y1); b.lineTo(x2, y2); b.stroke(); }
+    b.restore();
+    brush(top, 1.6 * S, 'rgba(190,235,255,.35)', 'none', b); // the lit top edge
+  };
+  const line = (fx, y0, y1) => { const p = []; for (let y = y0; y <= y1; y += 8) p.push([fx(y), y]); return p; };
+  // deepest first: the deep shelf, the trench in it, then the lower shelf and the cliff up to the shallow shelf
+  floor(2);
+  // the trench: an opening in the deep floor, black, with its far wall dropping away into nothing
+  {
+    const k2 = FLOOR_K[2], kd = FLOOR_K[2] * 0.55, L = line(y => TRENCH_X(y) - TRENCH_W(y), -8, H + 8), Rr = line(y => TRENCH_X(y) + TRENCH_W(y), -8, H + 8);
+    b.beginPath(); L.map(([x, y]) => PJ(x, y, k2)).forEach(([x, y], i) => i ? b.lineTo(x, y) : b.moveTo(x, y)); Rr.map(([x, y]) => PJ(x, y, k2)).reverse().forEach(([x, y]) => b.lineTo(x, y)); b.closePath();
+    b.fillStyle = '#000005'; b.fill(); b.save(); b.clip();
+    wallBand(Rr, k2, kd, '#1b3a55', 'rgba(0,0,6,1)'); // the wall facing us
+    for (let i = 0; i < 50; i++) { const y = rr(0, H), [x, yy] = PJ(TRENCH_X(y) + rr(-0.5, 0.5) * TRENCH_W(y), y, k2 * rr(0.6, 0.95)), r = rr(0.8, 2) * S, c = GLOW[(R() * GLOW.length) | 0], gg = b.createRadialGradient(x, yy, 0, x, yy, r * 4); gg.addColorStop(0, `rgba(${c},${rr(0.4, 0.8)})`); gg.addColorStop(1, `rgba(${c},0)`); b.fillStyle = gg; b.fillRect(x - r * 4, yy - r * 4, r * 8, r * 8); }
+    b.restore();
+    for (const side of [L, Rr]) { b.save(); b.shadowColor = 'rgba(40,224,255,.8)'; b.shadowBlur = 14 * S; brush(side.map(([x, y]) => PJ(x, y, k2)), 1.8 * S, 'rgba(120,220,255,.55)', 'none', b); b.restore(); }
   }
-  // sand grains: fine light and dark specks over every shelf
-  for (let i = 0; i < 9000; i++) {
-    const x = rr(0, W), y = rr(0, H), fd = floorDepth(x, y); if (fd === 3) continue;
-    b.fillStyle = R() < 0.5 ? `rgba(255,245,215,${[0.22, 0.12, 0.06][fd]})` : `rgba(40,50,40,${[0.18, 0.12, 0.08][fd]})`;
-    b.fillRect(x, y, rr(0.8, 1.8) * S, rr(0.8, 1.8) * S);
+  floor(1);
+  brush(line(SHELF2, -8, H + 8).map(([x, y]) => PJ(x, y, FLOOR_K[1])), 2.4 * S, 'rgba(190,235,255,.5)', 'none', b); // lip where the lower shelf drops to the deep one
+  wallBand(line(SHELF1, -8, H + 8), FLOOR_K[0], FLOOR_K[1], '#4f7f8c', '#1e3f52'); // the cliff from the shallow shelf down to the lower one, facing us
+  floor(0);
+  // the four walls of the box, from the top edge (the screen edge) down to the floor below each part
+  const WC = ['#30506a', '#0b1a2c'];
+  wallBand(line(() => -2, -8, H + 8), 1, FLOOR_K[0], WC[0], WC[1]);           // left wall
+  wallBand(line(() => W + 2, -8, H + 8), 1, FLOOR_K[2], WC[0], WC[1]);        // right wall
+  for (let k = 0; k < 3; k++) for (const yEdge of [-2, H + 2]) {             // top and bottom walls, one band per shelf
+    const x0 = xa(k, yEdge), x1 = xb(k, yEdge), p = []; for (let x = x0; x <= x1; x += 8) p.push([x, yEdge]);
+    wallBand(p, 1, FLOOR_K[k], WC[0], WC[1]);
   }
-  // sand ripples on the shallow shelf, fading on the lower ones
-  for (let i = 0; i < 260; i++) {
-    const y0 = rr(0, H), x0 = rr(0, W), fd = floorDepth(x0, y0); if (fd === 3) continue;
-    const len = rr(30, 90) * S, pts = []; for (let j = 0; j <= 6; j++) pts.push([x0 + len * j / 6, y0 + Math.sin(j * 1.1 + i) * 4 * S]);
-    brush(pts, rr(1, 2.2) * S, `rgba(255,248,225,${[0.3, 0.16, 0.08][fd]})`, 'both', b); const shd = pts.map(([x, y]) => [x, y + 2 * S]); brush(shd, rr(0.8, 1.6) * S, `rgba(40,60,50,${[0.2, 0.12, 0.06][fd]})`, 'both', b);
+  // where the walls step down between shelves, the side faces of the cliffs on the top and bottom walls
+  for (const yEdge of [-2, H + 2]) for (const [fx, ka, kb] of [[SHELF1, 0, 1], [SHELF2, 1, 2]]) {
+    const x = fx(yEdge), [ax, ay] = PJ(x, yEdge, FLOOR_K[ka]), [bx2, by2] = PJ(x, yEdge, FLOOR_K[kb]), [tx, ty] = PJ(x, yEdge, 1);
+    b.strokeStyle = 'rgba(190,235,255,.25)'; b.lineWidth = 1.4 * S; b.beginPath(); b.moveTo(tx, ty); b.lineTo(ax, ay); b.lineTo(bx2, by2); b.stroke();
   }
-  // rocks and boulders, bright on the shallow shelf, dim in the deep
-  for (let i = 0; i < 220; i++) {
-    const x = rr(0, W), y = rr(0, H), fd = floorDepth(x, y); if (fd === 3) continue;
-    const r = rr(3, 12) * S * [1, 0.85, 0.7][fd], lit = [0.5, 0.3, 0.15][fd];
-    const sg = b.createRadialGradient(x - r * 0.3, y - r * 0.4, 0, x, y, r); sg.addColorStop(0, `rgba(170,215,240,${lit})`); sg.addColorStop(1, 'rgba(4,14,30,.55)');
-    b.fillStyle = sg; b.beginPath(); b.ellipse(x, y, r, r * rr(0.6, 0.9), rr(0, PI), 0, TAU); b.fill();
-  }
-  // weed and coral tufts on the two upper shelves
-  for (let i = 0; i < 70; i++) {
-    const x = rr(0, W), y = rr(0, H), fd = floorDepth(x, y); if (fd > 1) continue;
-    const c = GLOW[(R() * GLOW.length) | 0], al = fd ? 0.35 : 0.6;
-    for (let n = 0; n < 5; n++) { const a2 = rr(0, TAU), len = rr(6, 16) * S; brush([[x, y], [x + Math.cos(a2) * len * 0.5, y + Math.sin(a2) * len * 0.5], [x + Math.cos(a2) * len, y + Math.sin(a2) * len]], rr(1, 2) * S, `rgba(${c},${al})`, 'end', b); }
-  }
-  // the two cliffs where a shelf drops to the next: a lit lip on the high side, a cliff face and shadow on the low side
-  for (const edge of [SHELF1, SHELF2]) {
-    const lip = []; for (let y = -10; y <= H + 10; y += 8) lip.push([edge(y), y]);
-    const face = b.createLinearGradient(0, 0, 1, 0);
-    for (let y = 0; y < H; y += 8) { const x = edge(y), fg = b.createLinearGradient(x, 0, x + 44 * S, 0); fg.addColorStop(0, 'rgba(0,4,14,.7)'); fg.addColorStop(0.35, 'rgba(0,4,14,.35)'); fg.addColorStop(1, 'rgba(0,4,14,0)'); b.fillStyle = fg; b.fillRect(x, y, 44 * S, 8.5); }
-    for (let k = 0; k < 4; k++) brush(lip.map(([x, y]) => [x + (4 + k * 6) * S + Math.sin(y * 0.05 + k) * 2 * S, y]), (1.4 - k * 0.25) * S, `rgba(90,150,190,${0.22 - k * 0.04})`, 'both', b); // strata on the face
-    brush(lip, 2.6 * S, 'rgba(190,235,255,.6)', 'both', b);
-  }
-  // the trench: a black chasm with walls falling away, a cold glow and lights deep inside
-  b.beginPath(); for (let y = -8; y <= H + 8; y += 8) b.lineTo(TRENCH_X(y) - TRENCH_W(y), y); for (let y = H + 8; y >= -8; y -= 8) b.lineTo(TRENCH_X(y) + TRENCH_W(y), y); b.closePath();
-  b.save(); b.clip();
-  for (let y = 0; y < H; y += 6) { const cx = TRENCH_X(y), w = TRENCH_W(y), tg = b.createLinearGradient(cx - w, 0, cx + w, 0); tg.addColorStop(0, '#0a2440'); tg.addColorStop(0.3, '#030b18'); tg.addColorStop(0.5, '#000003'); tg.addColorStop(0.7, '#030b18'); tg.addColorStop(1, '#0a2440'); b.fillStyle = tg; b.fillRect(cx - w - 2, y, w * 2 + 4, 6.5); }
-  for (let side = -1; side <= 1; side += 2) for (let k = 0; k < 5; k++) { const pts = []; for (let y = -8; y <= H + 8; y += 10) pts.push([TRENCH_X(y) + side * TRENCH_W(y) * (0.92 - k * 0.15) + Math.sin(y * 0.04 + k) * 2 * S, y]); brush(pts, (1.6 - k * 0.2) * S, `rgba(80,140,190,${0.25 - k * 0.04})`, 'both', b); }
-  for (let i = 0; i < 70; i++) { const y = rr(0, H), x = TRENCH_X(y) + rr(-0.6, 0.6) * TRENCH_W(y), r = rr(0.8, 2) * S, c = GLOW[(R() * GLOW.length) | 0], gg = b.createRadialGradient(x, y, 0, x, y, r * 4); gg.addColorStop(0, `rgba(${c},${rr(0.4, 0.8)})`); gg.addColorStop(1, `rgba(${c},0)`); b.fillStyle = gg; b.fillRect(x - r * 4, y - r * 4, r * 8, r * 8); }
-  b.restore();
-  for (const sd of [-1, 1]) { const lip = []; for (let y = -10; y <= H + 10; y += 8) lip.push([TRENCH_X(y) + sd * TRENCH_W(y), y]); b.save(); b.shadowColor = 'rgba(40,224,255,.8)'; b.shadowBlur = 16 * S; brush(lip, 2 * S, 'rgba(120,220,255,.55)', 'both', b); b.restore(); }
   // finish the bed: soften it (depth of field) and lay a cold water wash over it
   const m = 36 * S; // parallax margin: the bed is built this much larger on every side
   bgBed.width = Math.round((W + 2 * m) * DPR); bgBed.height = Math.round((H + 2 * m) * DPR);
@@ -464,46 +483,13 @@ function drawBackground() {
   wc.addColorStop(0, 'rgba(8,40,70,.08)'); wc.addColorStop(0.5, 'rgba(4,16,36,.18)'); wc.addColorStop(1, 'rgba(2,8,22,.3)');
   bd.fillStyle = wc; bd.fillRect(-m, -m, W + 2 * m, H + 2 * m);
 
-  // ---- near us: the tops of the trench cliffs on the left and right, with neon coral, sponges and tube worms ----
+  // ---- at the surface: the rim of the box all round the screen edge ----
   b = bg.getContext('2d'); b.setTransform(DPR, 0, 0, DPR, 0, 0); b.clearRect(0, 0, W, H);
   lilyPads = [];
-  for (let side = 0; side < 2; side++) {
-    const dir = side ? -1 : 1, ex = side ? W : 0;
-    const edge = y => ex + dir * (wall + Math.sin(y * 0.011 + side * 3) * 14 * S + Math.sin(y * 0.037 + side) * 7 * S + (pondHash(Math.floor(y / 9) + side * 500) - 0.5) * 8 * S);
-    // the cliff face dropping away: a dark band just inside the edge
-    const drop = b.createLinearGradient(ex + dir * wall, 0, ex + dir * (wall + 46 * S), 0); drop.addColorStop(0, 'rgba(0,3,10,.75)'); drop.addColorStop(1, 'rgba(0,3,10,0)');
-    b.fillStyle = drop; b.fillRect(side ? W - wall - 46 * S : wall - 10 * S, 0, 56 * S, H);
-    // cliff top: dark rock
-    const eg = b.createLinearGradient(ex, 0, ex + dir * wall, 0); eg.addColorStop(0, '#0a0f1e'); eg.addColorStop(0.7, '#17223a'); eg.addColorStop(1, '#243452');
-    b.fillStyle = eg; b.beginPath(); b.moveTo(ex, 0);
-    for (let y = 0; y <= H; y += 6) b.lineTo(edge(y), y);
-    b.lineTo(ex, H); b.fill();
-    // the lip of the cliff, lit from above
-    const lip = []; for (let y = -10; y <= H + 10; y += 6) lip.push([edge(y), y]);
-    brush(lip, 2.2 * S, 'rgba(150,210,255,.55)', 'none', b);
-    // rock bumps on the top
-    for (let i = 0; i < 70; i++) {
-      const y = rr(0, H), x = ex + dir * rr(4, wall - 8 * S), r = rr(5, 14) * S;
-      const sg = b.createRadialGradient(x - r * 0.3, y - r * 0.35, 1, x, y, r); sg.addColorStop(0, '#3e5274'); sg.addColorStop(1, 'rgba(10,15,30,0)');
-      b.fillStyle = sg; b.beginPath(); b.ellipse(x, y, r, r * rr(0.6, 0.9), rr(0, PI), 0, TAU); b.fill();
-    }
-    // neon life on the cliff lip: fan coral, sponges, tube worms
-    for (let y = rr(20, 60) * S; y < H; y += rr(46, 90) * S) {
-      const x = edge(y) - dir * rr(6, 20) * S, c = GLOW[(R() * GLOW.length) | 0], kind = R();
-      b.save(); b.shadowColor = `rgb(${c})`; b.shadowBlur = 10 * S;
-      if (kind < 0.4) { // fan coral
-        for (let n = 0; n < 9; n++) { const a = (side ? PI : 0) + rr(-1.1, 1.1), len = rr(10, 24) * S; brush([[x, y], [x + Math.cos(a) * len * 0.5, y + Math.sin(a) * len * 0.5 + rr(-3, 3) * S], [x + Math.cos(a) * len, y + Math.sin(a) * len]], rr(1.2, 2.4) * S, `rgba(${c},.85)`, 'end', b); }
-      } else if (kind < 0.7) { // sponge cluster
-        for (let n = 0; n < 4; n++) { const sx = x + rr(-8, 8) * S, sy = y + rr(-8, 8) * S, r = rr(3, 6) * S; b.fillStyle = `rgba(${c},.8)`; b.beginPath(); b.arc(sx, sy, r, 0, TAU); b.fill(); b.fillStyle = 'rgba(0,0,0,.6)'; b.beginPath(); b.arc(sx, sy, r * 0.45, 0, TAU); b.fill(); }
-      } else { // tube worms: white tubes with red plumes
-        for (let n = 0; n < 6; n++) { const sx = x + rr(-9, 9) * S, sy = y + rr(-9, 9) * S; b.fillStyle = 'rgba(235,240,245,.85)'; b.beginPath(); b.arc(sx, sy, 2.2 * S, 0, TAU); b.fill(); b.fillStyle = 'rgba(255,50,70,.9)'; b.beginPath(); b.arc(sx, sy, 1.4 * S, 0, TAU); b.fill(); }
-      }
-      b.restore();
-    }
-  }
+  b.strokeStyle = 'rgba(190,235,255,.5)'; b.lineWidth = 3 * S; b.strokeRect(1.5 * S, 1.5 * S, W - 3 * S, H - 3 * S);
   // the deep dark at the edges of view
   const vg = b.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.38, W / 2, H / 2, Math.max(W, H) * 0.78);
-  vg.addColorStop(0, 'rgba(0,4,14,0)'); vg.addColorStop(1, 'rgba(0,4,14,.55)');
+  vg.addColorStop(0, 'rgba(0,4,14,0)'); vg.addColorStop(1, 'rgba(0,4,14,.3)');
   b.fillStyle = vg; b.fillRect(0, 0, W, H);
 }
 
@@ -2645,9 +2631,9 @@ function drawFishShadow(f, cam) {
   const hgt = 1 - fishDepth(f) * 0.22; // its depth level: high fish throw a wide faint shadow, deep ones a tight dark one
   const fd = floorDepth(f.x, f.y); if (fd === 3) { return; } // over the trench the floor is too far down to catch a shadow
   const off = (6 + fd * 16 + L * 0.08) * S * hgt;
-  const x = f.x + off * 0.62 + cam.x, y = f.y + off + cam.y;
+  const fk = FLOOR_K[fd], [fx2, fy2] = floorAt(f.x + off * 0.62, f.y + off, fk), x = fx2 + cam.x, y = fy2 + cam.y; // on the floor below, in perspective
   ctx.save(); ctx.translate(x, y); ctx.rotate(f.heading);
-  const spread = 1 + fd * 0.2, al = [0.36, 0.24, 0.14][fd] * k;
+  const spread = (1 + fd * 0.2) * fk, al = [0.36, 0.24, 0.14][fd] * k;
   ctx.fillStyle = `rgba(0,4,16,${al * 0.6})`; ell(0, 0, L * 0.5 * spread * 1.15, Hh * 0.46 * spread * 1.3); ctx.fill();
   ctx.fillStyle = `rgba(0,4,16,${al * 1.2})`; ell(0, 0, L * 0.44 * spread, Hh * 0.38 * spread); ctx.fill();
   ctx.restore();
@@ -2828,21 +2814,24 @@ function drawScene() {
     ctx.fillStyle = `rgba(255,230,150,${1 - k})`; for (let i = 0; i < 5; i++) { const a = pondHash(i * 3 + Math.floor(c.y) * 0.7) * TAU, d = k * 30 * S; ell(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, 1.4 * S, 1.4 * S); ctx.fill(); }
   }
   // spent rounds landing on the sand: a puff of sand, a little dent, and the round lying there before the sand covers it
-  landings = landings.filter(l => time - l.t0 < 4);
+  landings = landings.filter(l => time - l.t0 < 4.4);
   for (const l of landings) {
+    // it sinks straight down from where it stopped to the floor below: in the box that means toward the centre, shrinking
+    const sinkT = 0.4, el = time - l.t0, fk = l.fd === 3 ? FLOOR_K[2] * 0.4 : FLOOR_K[l.fd], [gx, gy] = floorAt(l.x, l.y, fk), fx = gx + cam.x, fy = gy + cam.y;
+    if (el < sinkT) {
+      const q = el / sinkT, kk = 1 + (fk - 1) * q, [sx, sy] = floorAt(l.x, l.y, kk), px2 = sx + cam.x * q, py2 = sy + cam.y * q;
+      ctx.save(); ctx.translate(px2, py2); ctx.rotate(l.a + q * 2); ctx.globalAlpha = 1 - q * (l.fd === 3 ? 1 : 0.4);
+      ctx.fillStyle = '#c9a03a'; rr(-4 * S * kk, -1.6 * S * kk, 8 * S * kk, 3.2 * S * kk, 1.6 * S * kk); ctx.fill(); ctx.restore();
+      continue;
+    }
     if (l.fd === 3) continue; // fell into the trench: gone into the dark
-    const k = (time - l.t0) / 4, dim = [1, 0.7, 0.45][l.fd], pk = clamp((time - l.t0) / 0.7, 0, 1);
-    if (pk < 1) { // the thump: a ring of shock running out through the sand
-      ctx.strokeStyle = `rgba(255,240,205,${0.6 * (1 - pk) * dim})`; ctx.lineWidth = 2.2 * S * (1 - pk); ell(l.x, l.y, (5 + pk * 30) * S, (4 + pk * 26) * S); ctx.stroke();
-    }
-    if (pk < 1) { // the puff
-      ctx.fillStyle = `rgba(225,205,160,${0.45 * (1 - pk) * dim})`;
-      for (let i = 0; i < 7; i++) { const a2 = i / 7 * TAU + pondHash(i + Math.floor(l.x)) * 0.8, d = pk * 16 * S, r2 = (4 + pk * 9) * S; ell(l.x + Math.cos(a2) * d, l.y + Math.sin(a2) * d, r2, r2 * 0.8); ctx.fill(); }
-    }
-    ctx.fillStyle = `rgba(30,40,35,${0.35 * (1 - k) * dim})`; ell(l.x, l.y, 7 * S, 5 * S); ctx.fill(); // the dent
-    ctx.fillStyle = `rgba(250,240,210,${0.35 * (1 - k) * dim})`; ell(l.x - 1.5 * S, l.y - 1.5 * S, 6 * S, 4 * S); ctx.fill();
-    ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(l.a + 0.6); ctx.globalAlpha = (1 - k) * dim; // the round itself
-    ctx.fillStyle = '#c9a03a'; rr(-4 * S, -1.6 * S, 8 * S, 3.2 * S, 1.6 * S); ctx.fill(); ctx.fillStyle = '#7a5a1a'; rr(-4 * S, -1.6 * S, 2.4 * S, 3.2 * S, 1 * S); ctx.fill();
+    const k = (el - sinkT) / 4, dim = [1, 0.7, 0.45][l.fd], pk = clamp((el - sinkT) / 0.7, 0, 1), z = fk;
+    if (pk < 1) { ctx.strokeStyle = `rgba(255,240,205,${0.6 * (1 - pk) * dim})`; ctx.lineWidth = 2.2 * S * (1 - pk) * z; ell(fx, fy, (5 + pk * 30) * S * z, (4 + pk * 26) * S * z); ctx.stroke(); }
+    if (pk < 1) { ctx.fillStyle = `rgba(225,205,160,${0.45 * (1 - pk) * dim})`; for (let i = 0; i < 7; i++) { const a2 = i / 7 * TAU + pondHash(i + Math.floor(l.x)) * 0.8, d = pk * 16 * S * z, r2 = (4 + pk * 9) * S * z; ell(fx + Math.cos(a2) * d, fy + Math.sin(a2) * d, r2, r2 * 0.8); ctx.fill(); } }
+    ctx.fillStyle = `rgba(30,40,35,${0.35 * (1 - k) * dim})`; ell(fx, fy, 7 * S * z, 5 * S * z); ctx.fill();
+    ctx.fillStyle = `rgba(250,240,210,${0.35 * (1 - k) * dim})`; ell(fx - 1.5 * S * z, fy - 1.5 * S * z, 6 * S * z, 4 * S * z); ctx.fill();
+    ctx.save(); ctx.translate(fx, fy); ctx.rotate(l.a + 0.8); ctx.globalAlpha = (1 - k) * dim;
+    ctx.fillStyle = '#c9a03a'; rr(-4 * S * z, -1.6 * S * z, 8 * S * z, 3.2 * S * z, 1.6 * S * z); ctx.fill(); ctx.fillStyle = '#7a5a1a'; rr(-4 * S * z, -1.6 * S * z, 2.4 * S * z, 3.2 * S * z, 1 * S * z); ctx.fill();
     ctx.restore();
   }
   // bubbles the rounds left behind: they stay where they were made and rise toward us, growing and fading
