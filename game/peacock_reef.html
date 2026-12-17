@@ -305,6 +305,7 @@ try {
     if (!(saved.rev >= 4)) { saved.envTest = true; saved.rev = 4; }
     if (!(saved.rev >= 5)) { saved.pool = 1; saved.rev = 5; } // open in the 20 m deep pool
     if (!(saved.rev >= 6)) { if (saved.phys) delete saved.phys.ortho; saved.rev = 6; }
+    if (!(saved.rev >= 11)) { if (saved.phys) { delete saved.phys.run; delete saved.phys.runHi; } saved.rev = 11; } // straight run 78-88%, different for each round
     if (!(saved.rev >= 10)) { if (saved.phys) { delete saved.phys.run; delete saved.phys.resist; } saved.rev = 10; } // straight run is now a share of the way down
     if (!(saved.rev >= 9)) { if (saved.phys) { delete saved.phys.run; delete saved.phys.resist; } saved.rev = 9; } // longer straight run, less resistance
     if (!(saved.rev >= 8)) { if (saved.phys) delete saved.phys.line; saved.rev = 8; } // targets now have layouts (tmode)
@@ -445,7 +446,7 @@ const V_AIR = 12.3, TAU_W = 0.28, SINK_V = 5;
 // wall rebound, round size and bubble density. Drawing and feel only.
 // air: muzzle speed (m/s); keep: share of speed kept going into the water; drag: seconds for the water to take ~63% of
 // its speed; sink: settling speed after it hits something; zeroG: no gravity and no drag (pure geometry check)
-const PHYS_DEF = {steepFrom: 60, steepCut: 0, air: 30, keep: 0.8, drag: 2, run: 0.85, mass: 0.05, resist: 0.2, grav: 9.8, buoy: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, tmode: 'line', heat: 0, heatSeat: 0, worldW: 18.2, dieTurn: true}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
+const PHYS_DEF = {steepFrom: 60, steepCut: 0, air: 30, keep: 0.8, drag: 2, run: 0.78, runHi: 0.88, mass: 0.05, resist: 0.2, grav: 9.8, buoy: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, tmode: 'line', heat: 0, heatSeat: 0, worldW: 18.2, dieTurn: true}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
 let PHC = null; const phys = () => PHC || (PHC = Object.assign({}, PHYS_DEF, settings.phys || {}));
 let bubs = []; const BUB_LIFE = 1.4; // bubbles: world particles rising to the surface, gone within 1.4 s
 // RANGE TEST (test mode): targets hanging in the water, each with its own XYZ spot and a 0.75 m ball to hit. Layouts:
@@ -566,7 +567,7 @@ function physPanel() {
   if (!el) {
     el = document.createElement('div'); el.id = 'physPanel';
     el.style.cssText = 'position:fixed;right:64px;bottom:14px;z-index:30;background:rgba(10,18,30,.88);color:#dfe8f2;font:600 12px system-ui,sans-serif;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:6px 10px;max-width:270px;max-height:86vh;overflow-y:auto';
-    const rows = [['depth', 'Pool depth (m)', 3, 40, 1], ['cam', 'Camera height (m)', 10, 90, 1], ['steepFrom', 'Steep punch starts at (°)', 30, 89, 1], ['steepCut', 'Steep punch strength', 0, 1, 0.01], ['air', 'Projectile power: muzzle speed (m/s)', 8, 60, 1], ['mass', 'Projectile mass (kg)', 0.01, 0.5, 0.01], ['keep', 'Entry: speed kept into water', 0.2, 1, 0.01], ['resist', 'Water resistance (x)', 0.2, 5, 0.05], ['grav', 'Gravity (m/s²)', 0, 20, 0.1], ['buoy', 'Buoyancy (share of weight held up)', 0, 0.95, 0.01], ['run', 'Straight run: share of the way down to the sand', 0, 1, 0.01], ['rebound', 'Wall rebound', 0, 0.6, 0.01], ['size', 'Round size', 0.6, 2, 0.05], ['bubbles', 'Bubbles', 0, 3, 0.1]];
+    const rows = [['depth', 'Pool depth (m)', 3, 40, 1], ['cam', 'Camera height (m)', 10, 90, 1], ['steepFrom', 'Steep punch starts at (°)', 30, 89, 1], ['steepCut', 'Steep punch strength', 0, 1, 0.01], ['air', 'Projectile power: muzzle speed (m/s)', 8, 60, 1], ['mass', 'Projectile mass (kg)', 0.01, 0.5, 0.01], ['keep', 'Entry: speed kept into water', 0.2, 1, 0.01], ['resist', 'Water resistance (x)', 0.2, 5, 0.05], ['grav', 'Gravity (m/s²)', 0, 20, 0.1], ['buoy', 'Buoyancy (share of weight held up)', 0, 0.95, 0.01], ['run', 'Straight run: shortest share of the way down', 0, 1, 0.01], ['runHi', 'Straight run: longest share of the way down', 0, 1, 0.01], ['rebound', 'Wall rebound', 0, 0.6, 0.01], ['size', 'Round size', 0.6, 2, 0.05], ['bubbles', 'Bubbles', 0, 3, 0.1]];
     el.innerHTML = '<button id="physTog" style="background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:2px 0">Physics ▸</button><div id="physBody" style="display:none;margin-top:4px"></div>';
     document.body.appendChild(el);
     const body = el.querySelector('#physBody'), P = phys();
@@ -636,7 +637,7 @@ function physStep(b, dt, P) {
   if (pz < 0 && nz >= 0) { // through the surface: exactly where its line crosses 0 m
     const f = -pz / (nz - pz); nx = b.wx + (nx - b.wx) * f; ny = b.wy + (ny - b.wy) * f; nz = 0; ev.entered = true;
     if (b.st === 'air') {
-      b.st = 'water'; b.run = 0; { const vh0 = Math.hypot(b.vxw, b.vyw), dive = Math.atan2(Math.max(1e-3, b.vz), vh0); b.runLen = P.run * SAND_D / Math.max(0.05, Math.sin(dive)); } const k = P.zeroG ? 1 : P.keep; b.vxw *= k; b.vyw *= k; b.vz *= k;
+      b.st = 'water'; b.run = 0; { const vh0 = Math.hypot(b.vxw, b.vyw), dive = Math.atan2(Math.max(1e-3, b.vz), vh0); b.runLen = (b.share ?? (P.run + Math.max(P.run, P.runHi)) / 2) * SAND_D / Math.max(0.05, Math.sin(dive)); /* each live round has its own share (78-88%); the preview uses the middle */ } const k = P.zeroG ? 1 : P.keep; b.vxw *= k; b.vyw *= k; b.vz *= k;
       if (!P.zeroG && b.th0 != null) { // steep shots punch straight down: the steeper it was fired, the more sideways speed the water takes
         const u = clamp((b.th0 * 180 / PI - P.steepFrom) / Math.max(1, 90 - P.steepFrom), 0, 1), sm = u * u * (3 - 2 * u), hr = 1 - P.steepCut * sm;
         b.vxw *= hr; b.vyw *= hr; // downward speed untouched
@@ -1211,7 +1212,7 @@ function shoot(s) {
   const sp3 = makeRound(s, s.off, s.angVis ?? gunAng(s)); // at the angle the barrel is SHOWING, from its muzzle
   bullets.push({x: sp3.Ms[0], y: sp3.Ms[1], vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, seat: s, bet, bounces: settings.bounce ? 3 : 0, life: 4, lvl, dist: 0, age: 0, tl: turretLevel(s),
     wx: sp3.wx, wy: sp3.wy, z: sp3.z, h0: sp3.hm, vs: projK(sp3.z), zm: sp3.z, sx: sp3.Ms[0], sy: sp3.Ms[1],
-    st: 'air', vxw: sp3.vxw, vyw: sp3.vyw, vz: sp3.vz, dx: sp3.dx, dy: sp3.dy, dz: sp3.dz, th0: sp3.th0, bAcc: 0});
+    st: 'air', vxw: sp3.vxw, vyw: sp3.vyw, vz: sp3.vz, dx: sp3.dx, dy: sp3.dy, dz: sp3.dz, th0: sp3.th0, bAcc: 0, share: (() => { const P = phys(); s.nShot = (s.nShot || 0) + 1; return P.run + (Math.max(P.run, P.runHi) - P.run) * pondHash(s.nShot * 7.31 + s.x * 0.013); })()}); // its own straight-run share, a seeded draw (no Math.random)
   s.cool = 1 / settings.fire; s.recoil = 1; s.lastShot = time;
   sfx('shoot', (p.x / W) * 2 - 1);
 }
@@ -3633,14 +3634,14 @@ function drawEnvTestBody() {
         ctx.fillText(`speed ${v.toFixed(1)} m/s · across ${vh.toFixed(1)} · down ${b.vz.toFixed(1)} · energy left ${ke.toFixed(0)}%`, x0 + 6 * S, ly);
         ctx.fillText(`${stage} · drag ${wet ? (cD * v * v).toFixed(2) + ' N' : '-'} · ${wet ? (b.run || 0).toFixed(1) : '0.0'} m travelled under water`, x0 + 6 * S, ly + 13 * S);
       } else ctx.fillText('fire to see the round\'s speed, energy and drag', x0 + 6 * S, ly);
-      ctx.fillStyle = '#9fb3c8'; ctx.fillText(`straight ${Math.round(P.run * 100)}% of the way down · 1/3 speed in ${(1 / kD).toFixed(0)} m · low 0.6x, high 1.5x`, x0 + 6 * S, ly + 26 * S);
+      ctx.fillStyle = '#9fb3c8'; ctx.fillText(`straight ${Math.round(P.run * 100)}-${Math.round(Math.max(P.run, P.runHi) * 100)}% of the way down · 1/3 speed in ${(1 / kD).toFixed(0)} m · low 0.6x, high 1.5x`, x0 + 6 * S, ly + 26 * S);
     }
     ctx.restore();
   }
   if (phys().guides) lines.forEach((ln, j) => { ctx.strokeStyle = j ? s.color : 'rgba(255,255,255,.8)'; ctx.beginPath(); ln.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); });
   ctx.setLineDash([]);
   ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(14,24,38,.85)'; ctx.fillRect(W / 2 - 330 * S, 36 * S, 660 * S, 20 * S); ctx.fillStyle = '#fff';
-  ctx.fillText(`${SAND_D} m ${poolIdx ? 'deep' : 'pond'} · turret ${TLV_NAME[tl]} (${TLV_H[tl]} m up) · gun ${Math.round(av)}° down · ${sg.out ? 'flies out over the far side' : `splash at ${sg.water.toFixed(1)} m · then ${sg.under.toFixed(1)} m under water · ${sg.dead ? `dies at ${sg.land.toFixed(1)} m out, ${sg.deadZ.toFixed(1)} m deep` : `lands at ${sg.land.toFixed(1)} m`}`}  ·  Space fire · arrows aim (← → turn, ↑ further, ↓ steeper) · Z turret · V pool · B camera · L targets`, W / 2, 46 * S);
+  ctx.fillText(`${SAND_D} m ${poolIdx ? 'deep' : 'pond'} · turret ${TLV_NAME[tl]} (${TLV_H[tl]} m up) · gun ${Math.round(av)}° down · ${sg.out ? 'flies out over the far side' : `splash at ${sg.water.toFixed(1)} m · then ${sg.under.toFixed(1)} m under water · ${sg.dead ? `dies about ${sg.land.toFixed(1)} m out, ${sg.deadZ.toFixed(1)} m deep (${Math.round(phys().run * 100)}-${Math.round(Math.max(phys().run, phys().runHi) * 100)}% of the way)` : `lands at ${sg.land.toFixed(1)} m`}`}  ·  Space fire · arrows aim (← → turn, ↑ further, ↓ steeper) · Z turret · V pool · B camera · L targets`, W / 2, 46 * S);
   { const t = `Targets: ${tScore.hits} hits from ${tScore.shots} shots${tScore.shots ? ` (${Math.round(tScore.hits / tScore.shots * 100)}%)` : ''}${tScore.last ? '  ·  ' + tScore.last : ''}`; ctx.fillStyle = 'rgba(14,24,38,.85)'; ctx.fillRect(W / 2 - 200 * S, 60 * S, 400 * S, 20 * S); ctx.fillStyle = '#ffd86a'; ctx.fillText(t, W / 2, 70 * S); }
   }
   ctx.restore();
