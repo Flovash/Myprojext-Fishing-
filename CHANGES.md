@@ -2,6 +2,7 @@
 
 Newest first. One dated line per change, and say who made it (Claude Code, chat Claude, or you).
 
+- 2026-12-16 (Claude Code, owner's request): Gunshot rebuilt as an M16-style 5.56 rifle shot: four variants pre-rendered once (full-band blast, hard crack, muzzle bark, low thump, metal ring, all driven into a clipper; soft tail after it), played at slightly different speeds and panned per seat. The player's own gun is loud and never skipped behind a bot's (each seat has its own sound slot); bots' guns are quiet. The hit beep is now a short low thwack. Synthesised, seeded, no Math.random. Sound only.
 - 2026-12-16 (Claude Code, owner's request): Gunshot revoiced like a short 5.56 carbine (owner likes the H&K G36C sound; synthesised, no recording): hard snap, bright crack, short-barrel bark, tight clipped thump, fast metallic receiver ring, bolt tick, slapback echo off the water. Sound only.
 - 2026-12-16 (Claude Code, owner's request): Real gunshot sound instead of the beep: supersonic crack, blast body, muzzle thump through a soft clipper, a metal bolt clack and a short tail, each shot slightly varied and panned toward the seat that fired. Seeded noise, no Math.random. Sound only.
 - 2026-12-16 (Claude Code, owner's request): Song reworked toward a slow cinematic anthem: 100 bpm stomp, rolling three-pitch taiko tom groove, dark synth-brass stabs, low drone, fixed shakuhachi hook through the drop. Original tune; sound only, no change to odds or pays.
