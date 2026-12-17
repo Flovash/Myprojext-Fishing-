@@ -115,7 +115,7 @@ select{background:#10152b;border:1px solid var(--line);border-radius:8px;padding
         <div class="field"><label for="sDive">Shot angle · skim ↔ straight down (keys [ and ])</label><input id="sDive" type="range" min="0" max="1" step="0.05"></div>
         <div class="field"><label for="sVolume">Sound volume</label><input id="sVolume" type="range" min="0" max="1" step="0.05"></div>
         <div class="field check"><input id="sMusic" type="checkbox"><label for="sMusic">Music</label></div>
-        <div class="field check"><input id="sBounce" type="checkbox"><label for="sBounce">Bullets bounce off walls</label></div>
+        <div class="field check"><input id="sBounce" type="checkbox"><label for="sBounce">Bullets bounce off walls (off: they sink to the sand)</label></div>
         <div class="field check"><input id="sPanel" type="checkbox"><label for="sPanel">Show bank panel</label></div>
       </div>
       <h3>Seats and credits</h3>
@@ -287,18 +287,23 @@ const DIFF = {easy: 1.02, normal: 1.0, hard: 0.97};
 const TARGET = {easy: 0.995, normal: 0.975, hard: 0.945};
 
 // ================= SETTINGS =================
-const DEFAULTS = {players: 6, addAmount: 1000, diff: 'normal', density: 'normal', speed: 'normal', boss: 1, fire: 6, volume: 0.6, sound: true, music: true, bounce: true, panel: false, dive: 0.5, seatInput: Array(10).fill('auto'), rev: 2};
+const DEFAULTS = {players: 6, addAmount: 1000, diff: 'normal', density: 'normal', speed: 'normal', boss: 1, fire: 6, volume: 0.6, sound: true, music: true, bounce: false, panel: false, dive: 0.5, seatInput: Array(10).fill('auto'), rev: 3};
 let settings = structuredClone(DEFAULTS);
 try {
-  const saved = JSON.parse(localStorage.getItem('peacockreef.v2') || 'null');
+  // the trench game keeps its own settings, so the saved Japanese versions (which use peacockreef.v2) are never changed;
+  // the first time, it starts from those settings
+  const saved = JSON.parse(localStorage.getItem('peacockreef.trench') || localStorage.getItem('peacockreef.v2') || 'null');
   if (saved) {
     // rev 2: the old default of 1.5 shots/s was too slow; move saved settings from before rev 2 to the new default once
     if (!(saved.rev >= 2)) { if (saved.fire === 1.5) saved.fire = DEFAULTS.fire; saved.rev = 2; }
+    // rev 3 (trench game): rounds no longer bounce off the walls by default, they sink to the sand; move saved settings once
+    if (!(saved.rev >= 3)) { saved.bounce = false; saved.rev = 3; }
     settings = Object.assign(settings, saved);
   }
 } catch (e) {}
 if (!Array.isArray(settings.seatInput) || settings.seatInput.length !== 10) settings.seatInput = Array(10).fill('auto');
-const save = () => { try { localStorage.setItem('peacockreef.v2', JSON.stringify(settings)); } catch (e) {} };
+const save = () => { try { localStorage.setItem('peacockreef.trench', JSON.stringify(settings)); } catch (e) {} };
+save(); // store any one-time setting moves (rev) straight away
 
 // ================= STATE =================
 let W = 0, H = 0, DPR = 1, S = 1;
@@ -365,6 +370,12 @@ const pondHash = n => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; r
 let lilyPads = [], chips = [], diveTag = -9, trail = [], landings = []; // landings: spent rounds settling on the sand // trail: bubbles left in the water by rounds (drawing only)
 const AIR_MUL = 1.3, WATER_MUL0 = 0.8, WATER_MUL1 = 0.55;
 const bulletAirDist = () => Math.min(W, H) * 0.6 * (0.55 - 0.5 * (settings.dive ?? 0.5));
+// a round that stops (end of range, or reaching the cliffs at the edge) sinks onto the sand where it is: thud, puff, dent
+function landRound(b) {
+  const x = clamp(b.x, 4 * S, W - 4 * S), y = clamp(b.y, 4 * S, H - 4 * S), fd = floorDepth(x, y);
+  if (landings.length < 80) landings.push({x, y, t0: time, a: Math.atan2(b.vy, b.vx), fd, lvl: b.lvl});
+  if (fd < 3) sfx('thud');
+}
 function bulletSpeedMul(b) { const ad = bulletAirDist(); return b.dist < ad ? AIR_MUL : WATER_MUL1 + (WATER_MUL0 - WATER_MUL1) * Math.exp(-(b.dist - ad) / (Math.min(W, H) * 0.09)); } // chips: rock dust where a shot glances off a trench wall (drawing only)
 // THE SEA FLOOR: three shelves stepping down from left to right, and the trench, a crack in the deepest one.
 // floorDepth: 0 shallow shelf (left), 1 lower shelf (middle), 2 deep shelf (right), 3 inside the trench. Drawing only.
@@ -2124,9 +2135,9 @@ function update(dt) {
     // slower speed. Range is by distance, the same 3040*S as the old 4 s at full speed, so a shot covers the same ground.
     const m = bulletSpeedMul(b), stepD = Math.hypot(b.vx, b.vy) * dt * m;
     b.x += b.vx * dt * m; b.y += b.vy * dt * m; b.dist += stepD; b.age += dt;
-    if (b.dist >= 4 * 760 * S || b.age > 12) { b.life = 0; if (landings.length < 80) landings.push({x: b.x, y: b.y, t0: time, a: Math.atan2(b.vy, b.vx), fd: floorDepth(b.x, b.y), lvl: b.lvl}); if (floorDepth(b.x, b.y) < 3) sfx('thud'); } // spent: it hits the sand
-    if (b.x < 0 || b.x > W) { if (b.bounces-- > 0) { b.vx = -b.vx; b.x = clamp(b.x, 0, W); if (chips.length < 60) chips.push({x: b.x, y: b.y, t0: time, c: b.seat.color}); } else b.life = 0; }
-    if (b.y < 0 || b.y > H) { if (b.bounces-- > 0) { b.vy = -b.vy; b.y = clamp(b.y, 0, H); if (chips.length < 60) chips.push({x: b.x, y: b.y, t0: time, c: b.seat.color}); } else b.life = 0; }
+    if (b.dist >= 4 * 760 * S || b.age > 12) { b.life = 0; landRound(b); } // spent: it sinks onto the sand
+    if (b.x < 0 || b.x > W) { if (b.bounces-- > 0) { b.vx = -b.vx; b.x = clamp(b.x, 0, W); if (chips.length < 60) chips.push({x: b.x, y: b.y, t0: time, c: b.seat.color}); } else { b.life = 0; landRound(b); } }
+    if (b.y < 0 || b.y > H) { if (b.bounces-- > 0) { b.vy = -b.vy; b.y = clamp(b.y, 0, H); if (chips.length < 60) chips.push({x: b.x, y: b.y, t0: time, c: b.seat.color}); } else { b.life = 0; landRound(b); } }
     if (b.life <= 0) continue;
     // fishing bubbles act like walls: bullets bounce off and the fish inside are safe
     let bounced = false;
