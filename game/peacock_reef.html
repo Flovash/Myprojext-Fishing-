@@ -88,8 +88,8 @@ select{background:#10152b;border:1px solid var(--line);border-radius:8px;padding
       <h1>Peacock Reef</h1>
       <p class="lede">A fish table for 1 to 10 players. Shoot with the gun, or switch to the fishing pole and cast bait. Every shot costs your bet and a catch pays the fish's multiplier times your bet. Every fish pays a range, and everyone plays the same odds. The groups below show what each creature pays. Each wave the pond changes scene, and some waves end with a boss.</p>
       <div class="howto">
-        <div><b>Joystick</b><span>Left / right aims. Double push forward locks on. Button 1 fires or casts. Button 2 sets the bet or bait. Button 3 switches gun / pole.</span></div>
-        <div><b>Keyboard</b><span>P1 <kbd>A</kbd><kbd>D</kbd> aim <kbd>W</kbd> fire <kbd>S</kbd> bet <kbd>Q</kbd> gun/pole <kbd>E</kbd> lock<br>P2 <kbd>←</kbd><kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>R-Shift</kbd> <kbd>/</kbd><br>P3 <kbd>J</kbd><kbd>L</kbd> <kbd>I</kbd> <kbd>K</kbd> <kbd>U</kbd> <kbd>O</kbd></span></div>
+        <div><b>Joystick</b><span>Left / right aims. Double push forward locks on. Pull back raises the turret (low: wide, mid, high: straight down). Button 1 fires or casts. Button 2 sets the bet or bait. Button 3 switches gun / pole.</span></div>
+        <div><b>Keyboard</b><span>P1 <kbd>A</kbd><kbd>D</kbd> aim <kbd>W</kbd> fire <kbd>S</kbd> bet <kbd>Q</kbd> gun/pole <kbd>E</kbd> lock <kbd>Z</kbd> turret<br>P2 <kbd>←</kbd><kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>R-Shift</kbd> <kbd>/</kbd> <kbd>.</kbd><br>P3 <kbd>J</kbd><kbd>L</kbd> <kbd>I</kbd> <kbd>K</kbd> <kbd>U</kbd> <kbd>O</kbd> <kbd>M</kbd></span></div>
         <div><b>Fishing</b><span>Hold fire to aim the cast, release to cast. When a fish bites, press on green and wait on yellow.</span></div>
       </div>
       <ul class="groups" id="groupTable" aria-label="Fish groups"></ul>
@@ -112,7 +112,6 @@ select{background:#10152b;border:1px solid var(--line);border-radius:8px;padding
         <div class="field"><label for="sSpeed">Fish speed</label><select id="sSpeed"><option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option></select></div>
         <div class="field"><label for="sBoss">Boss waves</label><select id="sBoss"><option value="1">On</option><option value="0">Off</option></select></div>
         <div class="field"><label for="sFire">Fire rate</label><select id="sFire"><option value="1.5">1.5 per second</option><option value="3">3 per second</option><option value="6">6 per second</option><option value="9">9 per second</option><option value="12">12 per second</option></select></div>
-        <div class="field"><label for="sDive">Shot angle · skim ↔ straight down (keys [ and ])</label><input id="sDive" type="range" min="0" max="1" step="0.05"></div>
         <div class="field"><label for="sVolume">Sound volume</label><input id="sVolume" type="range" min="0" max="1" step="0.05"></div>
         <div class="field check"><input id="sMusic" type="checkbox"><label for="sMusic">Music</label></div>
         <div class="field check"><input id="sBounce" type="checkbox"><label for="sBounce">Bullets bounce off walls (off: they sink to the sand)</label></div>
@@ -367,16 +366,20 @@ function resize() {
 // It uses its own seeded random (pondRng), never Math.random, so the player lab's seeded nights stay the same.
 function pondRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const pondHash = n => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); };
-let lilyPads = [], chips = [], diveTag = -9, trail = [], landings = []; // landings: spent rounds settling on the sand // trail: bubbles left in the water by rounds (drawing only)
+let lilyPads = [], chips = [], trail = [], landings = []; // landings: spent rounds settling on the sand // trail: bubbles left in the water by rounds (drawing only)
 const AIR_MUL = 1.3, WATER_MUL0 = 0.8, WATER_MUL1 = 0.55;
-const bulletAirDist = () => Math.min(W, H) * 0.6 * (0.55 - 0.5 * (settings.dive ?? 0.5));
+// TURRET LEVELS, per seat: 0 low (shots skim out wide and go the full distance), 1 mid, 2 high (shots drop almost
+// straight down, sink deep and land close). Each round keeps the angle and range of the turret it was fired from.
+const TLV_NAME = ['Low · wide', 'Mid', 'High · straight down'], TLV_DIVE = [0.08, 0.5, 0.95], TLV_RANGE = [3040, 1400, 560];
+const turretLevel = s => s.tlv ?? (s.isBot ? 0 : 1);
+const bulletAirDist = b => Math.min(W, H) * 0.6 * (0.55 - 0.5 * b.dive);
 // a round that stops (end of range, or reaching the cliffs at the edge) sinks onto the sand where it is: thud, puff, dent
 function landRound(b) {
   const x = clamp(b.x, 4 * S, W - 4 * S), y = clamp(b.y, 4 * S, H - 4 * S), fd = floorDepth(x, y);
   if (landings.length < 80) landings.push({x, y, t0: time, a: Math.atan2(b.vy, b.vx), fd, lvl: b.lvl});
   if (fd < 3) sfx('thud');
 }
-function bulletSpeedMul(b) { const ad = bulletAirDist(); return b.dist < ad ? AIR_MUL : WATER_MUL1 + (WATER_MUL0 - WATER_MUL1) * Math.exp(-(b.dist - ad) / (Math.min(W, H) * 0.09)); } // chips: rock dust where a shot glances off a trench wall (drawing only)
+function bulletSpeedMul(b) { const ad = bulletAirDist(b); return b.dist < ad ? AIR_MUL : WATER_MUL1 + (WATER_MUL0 - WATER_MUL1) * Math.exp(-(b.dist - ad) / (Math.min(W, H) * 0.09)); } // chips: rock dust where a shot glances off a trench wall (drawing only)
 // THE SEA FLOOR: three shelves stepping down from left to right, and the trench, a crack in the deepest one.
 // floorDepth: 0 shallow shelf (left), 1 lower shelf (middle), 2 deep shelf (right), 3 inside the trench. Drawing only.
 const SHELF1 = y => W / 3 + Math.sin(y * 0.012) * 18 * S + Math.sin(y * 0.031 + 1) * 8 * S;
@@ -843,9 +846,9 @@ if (window.AudioContext || window.webkitAudioContext) music.timer = setInterval(
 
 // ================= INPUT =================
 const KEYSETS = {
-  keysA: {left: ['KeyA'], right: ['KeyD'], fire: ['KeyW', 'Space'], up: ['KeyS'], down: ['KeyQ'], lock: ['KeyE']},
-  keysB: {left: ['ArrowLeft'], right: ['ArrowRight'], fire: ['ArrowUp'], up: ['ArrowDown'], down: ['ShiftRight'], lock: ['Slash']},
-  keysC: {left: ['KeyJ'], right: ['KeyL'], fire: ['KeyI'], up: ['KeyK'], down: ['KeyU'], lock: ['KeyO']},
+  keysA: {left: ['KeyA'], right: ['KeyD'], fire: ['KeyW', 'Space'], up: ['KeyS'], down: ['KeyQ'], lock: ['KeyE'], tilt: ['KeyZ']},
+  keysB: {left: ['ArrowLeft'], right: ['ArrowRight'], fire: ['ArrowUp'], up: ['ArrowDown'], down: ['ShiftRight'], lock: ['Slash'], tilt: ['Period']},
+  keysC: {left: ['KeyJ'], right: ['KeyL'], fire: ['KeyI'], up: ['KeyK'], down: ['KeyU'], lock: ['KeyO'], tilt: ['KeyM']},
 };
 const AUTO_KEYS = ['keysA', 'keysB', 'keysC'];
 let padsBlocked = false;
@@ -855,7 +858,7 @@ function getPads() {
 }
 const pressed = (p, i) => !!(p.buttons[i] && (p.buttons[i].pressed || p.buttons[i].value > 0.5));
 function readInput(s, pads) {
-  const inp = {rot: 0, fire: false, up: false, down: false, lock: false, aim: null, human: false};
+  const inp = {rot: 0, fire: false, up: false, down: false, lock: false, tilt: false, aim: null, human: false};
   const src = settings.seatInput[s.i] || 'auto';
   const usePad = p => {
     if (!p) return;
@@ -869,6 +872,7 @@ function readInput(s, pads) {
     const fwd = ay < -0.6 || pressed(p, 12);
     if (fwd && !s.fwdDown) { if (time - s.lastFwd < 0.45) { inp.lock = true; s.lastFwd = -9; } else s.lastFwd = time; }
     s.fwdDown = fwd;
+    if (ay > 0.6 || pressed(p, 13)) inp.tilt = true; // pull back: turret height
   };
   const useKeys = name => {
     const k = KEYSETS[name]; if (!k) return;
@@ -879,6 +883,7 @@ function readInput(s, pads) {
     if (any(k.up)) inp.up = true;
     if (any(k.down)) inp.down = true;
     if (any(k.lock)) inp.lock = true;
+    if (k.tilt && any(k.tilt)) inp.tilt = true;
   };
   const usePointer = () => {
     if (!pointer.active) return;
@@ -889,7 +894,7 @@ function readInput(s, pads) {
   else if (src.startsWith('pad')) usePad(pads[+src.slice(3)]);
   else if (KEYSETS[src]) useKeys(src);
   else if (src === 'pointer') usePointer();
-  if (inp.rot || inp.fire || inp.up || inp.down || inp.lock) inp.human = true;
+  if (inp.rot || inp.fire || inp.up || inp.down || inp.lock || inp.tilt) inp.human = true;
   return inp;
 }
 addEventListener('keydown', e => {
@@ -898,10 +903,6 @@ addEventListener('keydown', e => {
   if (!running && e.code === 'Enter') { startGame(); return; }
   const dg = running && /^(?:Digit|Numpad)(\d)$/.exec(e.code);
   if (dg && !e.repeat) { addCredits(seats[dg[1] === '0' ? 9 : dg[1] - 1], settings.addAmount || 1000); return; }
-  if (e.code === 'BracketLeft' || e.code === 'BracketRight') { // shot angle: [ flatter, ] steeper (drawing only)
-    settings.dive = clamp(Math.round(((settings.dive ?? 0.5) + (e.code === 'BracketRight' ? 0.1 : -0.1)) * 10) / 10, 0, 1); save();
-    const el = $('#sDive'); if (el) el.value = settings.dive; diveTag = time; return;
-  }
   keys.add(e.code);
   if (running && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Slash'].includes(e.code)) e.preventDefault();
 });
@@ -928,8 +929,8 @@ function shoot(s) {
   const bet = free ? 0 : Math.min(s.bet, s.points);
   s.points -= bet; if (!free) bookWager('gun', bet);
   const lvl = Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet))));
-  const a = s.normal + s.off, p = pivot(s), bl = (40 + lvl * 4) * S, sp = 760 * S;
-  bullets.push({x: p.x + Math.cos(a) * bl, y: p.y + Math.sin(a) * bl, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, seat: s, bet, bounces: settings.bounce ? 3 : 0, life: 4, lvl, dist: 0, age: 0, sx: p.x + Math.cos(a) * bl, sy: p.y + Math.sin(a) * bl});
+  const a = s.normal + s.off, p = pivot(s), bl = (40 + lvl * 4) * S * (1 + turretLevel(s) * 0.14), sp = 760 * S; // a raised turret is drawn bigger: the muzzle moves out with it
+  bullets.push({x: p.x + Math.cos(a) * bl, y: p.y + Math.sin(a) * bl, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, seat: s, bet, bounces: settings.bounce ? 3 : 0, life: 4, lvl, dist: 0, age: 0, dive: TLV_DIVE[turretLevel(s)], range: TLV_RANGE[turretLevel(s)] * S, sx: p.x + Math.cos(a) * bl, sy: p.y + Math.sin(a) * bl});
   s.cool = 1 / settings.fire; s.recoil = 1; s.lastShot = time;
   sfx('shoot', (p.x / W) * 2 - 1);
 }
@@ -2069,8 +2070,11 @@ function update(dt) {
     if (src === 'none') continue;
     if (inp.human && running) s.lastInput = time;
     s.isBot = !running || src === 'bot';
-    if (s.isBot) { const b = {rot: 0, fire: false}; botControl(s, dt, b); inp.rot = b.rot; inp.fire = b.fire; inp.aim = null; inp.up = inp.down = inp.lock = false; inp.pointerFire = false; }
+    if (s.isBot) { const b = {rot: 0, fire: false}; botControl(s, dt, b); inp.rot = b.rot; inp.fire = b.fire; inp.aim = null; inp.up = inp.down = inp.lock = inp.tilt = false; inp.pointerFire = false; }
     const edge = k => inp[k] && !s.prev[k];
+    // turret height: low (wide) -> mid -> high (straight down) -> low
+    if (s.mode === 'gun' && edge('tilt')) { s.tlv = (turretLevel(s) + 1) % 3; s.msg = {text: 'Turret ' + TLV_NAME[s.tlv], t: 0}; sfx('bet'); }
+    s.prev.tilt = inp.tilt;
     // mode switch (gun <-> pole)
     if (edge('down')) { s.mode = s.mode === 'gun' ? 'pole' : 'gun'; s.lock = null; s.charge = -1; s.msg = {text: s.mode === 'gun' ? 'Gun' : 'Fishing pole', t: 0}; sfx('bet'); }
     // enhance: tap +1, hold to speed up, wraps at 100; in pole mode it cycles the bait
@@ -2135,7 +2139,7 @@ function update(dt) {
     // slower speed. Range is by distance, the same 3040*S as the old 4 s at full speed, so a shot covers the same ground.
     const m = bulletSpeedMul(b), stepD = Math.hypot(b.vx, b.vy) * dt * m;
     b.x += b.vx * dt * m; b.y += b.vy * dt * m; b.dist += stepD; b.age += dt;
-    if (b.dist >= 4 * 760 * S || b.age > 12) { b.life = 0; landRound(b); } // spent: it sinks onto the sand
+    if (b.dist >= b.range || b.age > 12) { b.life = 0; landRound(b); } // spent: it sinks onto the sand
     if (b.x < 0 || b.x > W) { if (b.bounces-- > 0) { b.vx = -b.vx; b.x = clamp(b.x, 0, W); if (chips.length < 60) chips.push({x: b.x, y: b.y, t0: time, c: b.seat.color}); } else { b.life = 0; landRound(b); } }
     if (b.y < 0 || b.y > H) { if (b.bounces-- > 0) { b.vy = -b.vy; b.y = clamp(b.y, 0, H); if (chips.length < 60) chips.push({x: b.x, y: b.y, t0: time, c: b.seat.color}); } else { b.life = 0; landRound(b); } }
     if (b.life <= 0) continue;
@@ -2475,7 +2479,7 @@ function drawMachineGun(s, lvl, rec) {
   ctx.fillStyle = s.color; rr(-7 * u, 7 * u + b, 14 * u, 2 * u, 0.6 * u); ctx.fill(); // player's colour on the grips
   // barrel jacket, bare barrel and muzzle brake, angled DOWN into the trench: seen from above they narrow and darken
   // toward the muzzle (it is further from us). The muzzle still sits where shoot() spawns the bullet.
-  const jy0 = -14 * u, jy1 = jy0 + (tip + 14 * u) * 0.55, tp = y => 1 - (0.12 + 0.5 * (settings.dive ?? 0.5)) * clamp((y - jy0) / (tip - jy0), 0, 1);
+  const jy0 = -14 * u, jy1 = jy0 + (tip + 14 * u) * 0.55, tp = y => 1 - (0.12 + 0.5 * TLV_DIVE[turretLevel(s)]) * clamp((y - jy0) / (tip - jy0), 0, 1);
   const trap = (y0, y1, w0, w1) => { ctx.beginPath(); ctx.moveTo(-w0 * tp(y0), y0 + b); ctx.lineTo(w0 * tp(y0), y0 + b); ctx.lineTo(w1 * tp(y1), y1 + b); ctx.lineTo(-w1 * tp(y1), y1 + b); ctx.closePath(); };
   ctx.fillStyle = metal(-4.6 * u, 4.6 * u, '#24292e', '#7b858e', '#1c2024'); trap(jy0, jy1, 4.6 * u, 4.6 * u); ctx.fill();
   ctx.fillStyle = '#07090b'; for (let y = jy0 - 3 * u; y > jy1 + 2 * u; y -= 3.6 * u) for (const x of [-2 * u, 2 * u]) { ell(x * tp(y), y + b, 1 * u * tp(y), 1.2 * u * tp(y)); ctx.fill(); }
@@ -2510,8 +2514,15 @@ function drawSeat(s) {
   const bg2 = ctx.createRadialGradient(-5 * S, -P - 5 * S, 2, 0, -P, 20 * S); bg2.addColorStop(0, '#8c96a3'); bg2.addColorStop(1, '#161a22');
   ctx.fillStyle = bg2; ell(0, -P, 18 * S, 18 * S); ctx.fill(); ctx.strokeStyle = s.color; ctx.lineWidth = 2.5 * S; ctx.stroke();
   ctx.fillStyle = 'rgba(220,228,240,.6)'; for (let k = 0; k < 10; k++) { const a = k * TAU / 10; ell(Math.cos(a) * 14.5 * S, -P + Math.sin(a) * 14.5 * S, 1.1 * S, 1.1 * S); ctx.fill(); }
+  // turret height: three bars beside the ring, lit up to the level
+  if (s.mode === 'gun') { const tl = turretLevel(s); for (let i = 0; i < 3; i++) { ctx.fillStyle = i <= tl ? s.color : 'rgba(255,255,255,.18)'; rr(-30 * S, -P + 8 * S - i * 7 * S, 6 * S, 5 * S, 1.5 * S); ctx.fill(); } }
   ctx.save(); ctx.translate(0, -P); ctx.rotate(s.off);
-  if (s.mode === 'gun') drawMachineGun(s, Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet)))), s.recoil * 5 * S);
+  if (s.mode === 'gun') {
+    // a raised turret stands higher above the water: bigger, with its shadow falling further off
+    const tl = turretLevel(s), k = 1 + tl * 0.14;
+    if (tl > 0) { ctx.save(); ctx.translate(tl * 5 * S, tl * 8 * S); ctx.scale(k, k); ctx.fillStyle = `rgba(0,4,14,${0.18 + tl * 0.06})`; rr(-6 * S, -(40 + 4) * S, 12 * S, 50 * S, 5 * S); ctx.fill(); ctx.restore(); }
+    ctx.save(); ctx.scale(k, k); drawMachineGun(s, Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet)))), s.recoil * 5 * S); ctx.restore();
+  }
   else {
     ctx.strokeStyle = '#c99a5a'; ctx.lineWidth = 5 * S; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -64 * S); ctx.stroke();
     ctx.strokeStyle = s.color; ctx.lineWidth = 3 * S; ctx.beginPath(); ctx.moveTo(0, -8 * S); ctx.lineTo(0, -22 * S); ctx.stroke();
@@ -2822,7 +2833,7 @@ function drawScene() {
   for (const b of bullets) {
     // FIRED DOWN FROM ABOVE, INTO THE WATER. Size, shadow, streak and bubbles are drawing only; the motion is in update().
     const sp2 = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / sp2, uy = b.vy / sp2;
-    const tr = b.dist, D = Math.min(W, H) * 0.6, dv = settings.dive ?? 0.5, ad = bulletAirDist();
+    const tr = b.dist, D = Math.min(W, H) * 0.6, dv = b.dive, ad = bulletAirDist(b);
     const air = ad > 0 ? 1 - clamp(tr / ad, 0, 1) : 0;                      // 1 at the muzzle .. 0 at the water
     const fdNow = floorDepth(b.x, b.y), FS = [1, 0.74, 0.54, 0.3].map(v => Math.max(0.14, 1 - (1 - v) * (0.5 + dv)) * (1 - dv * 0.25));
     if (air <= 0) {
@@ -2894,14 +2905,6 @@ function drawScene() {
     ctx.fillStyle = banner.color; ctx.fillText(banner.text, 0, 0);
     ctx.font = `800 ${sz * 0.42}px "Zen Kaku Gothic New", system-ui, sans-serif`; ctx.lineWidth = 5 * S; ctx.strokeText(banner.sub, 0, sz * 0.8);
     ctx.fillStyle = '#fff'; ctx.fillText(banner.sub, 0, sz * 0.8); ctx.restore();
-  }
-  if (time - diveTag < 1.6) { // shot angle readout after [ or ]
-    const a = Math.min(1, (1.6 - (time - diveTag)) / 0.4), d = settings.dive ?? 0.5;
-    ctx.globalAlpha = a; ctx.font = `800 ${16 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const txt = `Shot angle  ${d <= 0.15 ? 'skim' : d >= 0.85 ? 'straight down' : Math.round(d * 100) + '%'}`;
-    ctx.lineWidth = 5 * S; ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.strokeText(txt, W / 2, H / 2 - 120 * S); ctx.fillStyle = '#bfefff'; ctx.fillText(txt, W / 2, H / 2 - 120 * S);
-    ctx.fillStyle = 'rgba(0,0,0,.5)'; rr(W / 2 - 80 * S, H / 2 - 100 * S, 160 * S, 8 * S, 4 * S); ctx.fill();
-    ctx.fillStyle = '#28e0ff'; rr(W / 2 - 80 * S, H / 2 - 100 * S, 160 * S * d, 8 * S, 4 * S); ctx.fill(); ctx.globalAlpha = 1;
   }
   if (settings.panel) drawPanel();
 }
@@ -2981,7 +2984,6 @@ bind('#sSpeed', 'speed', String);
 bind('#sBoss', 'boss', Number);
 bind('#sFire', 'fire', Number);
 bind('#sVolume', 'volume', Number, applyVolume);
-bind('#sDive', 'dive', Number);
 bind('#sMusic', 'music', Boolean);
 bind('#sBounce', 'bounce', Boolean);
 bind('#sPanel', 'panel', Boolean);
