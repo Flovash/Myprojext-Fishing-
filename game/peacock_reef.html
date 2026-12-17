@@ -2810,7 +2810,7 @@ function drawScene() {
     // reaching it exactly at the end of its line (b.range), so it keeps shrinking the whole way down
     const tlv = b.tl ?? Math.max(0, TLV_DIVE.indexOf(b.dive)), uw = clamp((tr - ad) / Math.max(1, b.range - ad), 0, 1);
     const sc = air > 0 ? CAM_H / (CAM_H - TLV_H[tlv] * air) : CAM_H / (CAM_H + uw * SAND_D / 1.33), dep = uw * 0.5;
-    b.vs = sc;
+    b.vs = sc; b.zm = air > 0 ? -TLV_H[tlv] * air : uw * SAND_D; // metres: minus = above the water, plus = below it
     const m = bulletSpeedMul(b), slow = clamp((WATER_MUL0 - m) / (WATER_MUL0 - WATER_MUL1), 0, 1); // 0 just in .. 1 settled
     let a = Math.atan2(b.vy, b.vx);
     const len = (14 + b.lvl * 2) * S * sc, wd = (5 + b.lvl * 0.8) * S * sc;
@@ -2888,21 +2888,49 @@ function drawEnvTest() {
   const M = PX_M * S, p = pivot(s), kf = FLOOR_K[0], bx = W * (1 - kf) / 2, by = H * (1 - kf) / 2;
   ctx.save(); ctx.textBaseline = 'middle';
   // cover the walls with four ruler bands
-  ctx.fillStyle = '#1c2430'; ctx.fillRect(0, 0, W, by); ctx.fillRect(0, H - by, W, by); ctx.fillRect(0, by, bx, H - 2 * by); ctx.fillRect(W - bx, by, bx, H - 2 * by);
+  // the walls are pool tiles: light blue, lighter at the top where the sun hits, white grout in perspective
+  { const wallPath = () => { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(bx, by, W - 2 * bx, H - 2 * by); };
+    const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) / 2); g.addColorStop(0, '#2f9fc8'); g.addColorStop(1, '#7fd6f0');
+    ctx.fillStyle = g; wallPath(); ctx.fill('evenodd');
+    ctx.save(); wallPath(); ctx.clip('evenodd'); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1 * S;
+    const kf2 = FLOOR_K[0], step = 24 * S; // grout running down the walls, from the edge to the floor, every tile
+    for (let x = 0; x <= W; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(W / 2 + (x - W / 2) * kf2, H / 2 - H / 2 * kf2); ctx.moveTo(x, H); ctx.lineTo(W / 2 + (x - W / 2) * kf2, H / 2 + H / 2 * kf2); ctx.stroke(); }
+    for (let y = 0; y <= H; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W / 2 - W / 2 * kf2, H / 2 + (y - H / 2) * kf2); ctx.moveTo(W, y); ctx.lineTo(W / 2 + W / 2 * kf2, H / 2 + (y - H / 2) * kf2); ctx.stroke(); }
+    for (let z = 0.25; z < SAND_D; z += 0.25) { const k = 1 + (kf2 - 1) * z / SAND_D, x0 = W / 2 * (1 - k), y0 = H / 2 * (1 - k); ctx.strokeRect(x0, y0, W - 2 * x0, H - 2 * y0); }
+    ctx.restore();
+    // the coping: a white stone edge round the top of the pool
+    ctx.strokeStyle = '#f4f1ea'; ctx.lineWidth = 7 * S; ctx.strokeRect(3.5 * S, 3.5 * S, W - 7 * S, H - 7 * S); }
   ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5 * S; ctx.strokeRect(bx, by, W - 2 * bx, H - 2 * by);
   const tick = (x1, y1, x2, y2, w, c) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
   ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.fillStyle = '#fff';
-  // top and bottom: metres left/right of the gun (every 0.5 m a tick, every metre a number)
-  ctx.textAlign = 'center';
-  for (let m = Math.ceil(-p.x / M * 2) / 2; p.x + m * M <= W; m += 0.5) {
-    const x = p.x + m * M, whole = Number.isInteger(m), L = (whole ? 16 : 8) * S;
-    for (const [y0, dir] of [[by, -1], [H - by, 1]]) { tick(x, y0, x, y0 + dir * L, whole ? 2 * S : 1 * S, whole ? '#fff' : 'rgba(255,255,255,.5)'); if (whole && x > bx * 0.6 && x < W - bx * 0.6) ctx.fillText(Math.abs(m) + 'm', x, y0 + dir * (L + 10 * S)); }
+  // the walls show DEPTH: the screen edge is the water surface (0 m), the edge of the sand is the bottom (SAND_D m);
+  // a line round the box at every half metre of depth, numbered on all four walls
+  const cx = W / 2, cy = H / 2;
+  for (let z = 0; z <= SAND_D + 1e-6; z += 0.5) {
+    const k = 1 + (kf - 1) * z / SAND_D, x0 = cx - cx * k, y0 = cy - cy * k, whole = Number.isInteger(z);
+    if (z > 0 && z < SAND_D) { ctx.strokeStyle = whole ? 'rgba(10,40,90,.75)' : 'rgba(10,40,90,.3)'; ctx.lineWidth = (whole ? 2.4 : 1.2) * S; ctx.strokeRect(x0, y0, W - 2 * x0, H - 2 * y0); }
+    if (whole) {
+      // painted depth markers, like the numbers on a pool wall: dark blue on a white tile
+      if (z === 0) continue;
+      ctx.font = `900 ${11 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.textAlign = 'center'; const t = z + ' m', tw = 30 * S, th = 14 * S;
+      const mark = (x, y, rot) => { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.fillStyle = '#f7f7f2'; ctx.fillRect(-tw / 2, -th / 2, tw, th); ctx.fillStyle = '#0b2f6b'; ctx.fillText(t, 0, 0.5 * S); ctx.restore(); };
+      for (const x of [cx * 0.25, cx * 0.75, cx * 1.25, cx * 1.75]) { mark(x, y0, 0); mark(x, H - y0, 0); }
+      for (const y of [cy * 0.5, cy * 1.5]) { mark(x0, y, -PI / 2); mark(W - x0, y, PI / 2); }
+    }
   }
-  // left and right: metres up the table from the gun
-  for (let m = 0; p.y - m * M >= 0; m += 0.5) {
-    const y = p.y - m * M, whole = Number.isInteger(m), L = (whole ? 16 : 8) * S;
-    for (const [x0, dir, al] of [[bx, -1, 'right'], [W - bx, 1, 'left']]) { tick(x0, y, x0 + dir * L, y, whole ? 2 * S : 1 * S, whole ? '#fff' : 'rgba(255,255,255,.5)'); if (whole && y > by * 0.6 && y < H - by * 0.6) { ctx.textAlign = al; ctx.fillText(m + 'm', x0 + dir * (L + 4 * S), y); } }
+  // DISTANCE from the gun along the bottom (on the sand, at the edge of the floor): metres across and metres up
+  ctx.font = `800 ${12 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+  for (let m = Math.ceil((bx - p.x) / M * 2) / 2; p.x + m * M <= W - bx; m += 0.5) {
+    const x = p.x + m * M, whole = Number.isInteger(m);
+    for (const [y0, dir] of [[by, 1], [H - by, -1]]) { tick(x, y0, x, y0 + dir * (whole ? 12 : 6) * S, whole ? 2 * S : 1 * S, whole ? 'rgba(40,30,15,.9)' : 'rgba(40,30,15,.5)'); if (whole && m) { ctx.fillStyle = 'rgba(40,30,15,.9)'; ctx.fillText(Math.abs(m) + 'm', x, y0 + dir * 22 * S); } }
   }
+  for (let m = 0.5; p.y - m * M >= by; m += 0.5) {
+    const y = p.y - m * M, whole = Number.isInteger(m);
+    for (const [x0, dir, al] of [[bx, 1, 'left'], [W - bx, -1, 'right']]) { tick(x0, y, x0 + dir * (whole ? 12 : 6) * S, y, whole ? 2 * S : 1 * S, whole ? 'rgba(40,30,15,.9)' : 'rgba(40,30,15,.5)'); if (whole) { ctx.textAlign = al; ctx.fillStyle = 'rgba(40,30,15,.9)'; ctx.fillText(m + 'm', x0 + dir * 16 * S, y); } }
+  }
+  // live depth of your newest round, written next to it
+  const nb = bullets.filter(q => q.seat === s && q.zm != null).pop();
+  if (nb) { ctx.textAlign = 'left'; ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; const t = nb.zm < 0 ? `${(-nb.zm).toFixed(1)} m above water` : `${nb.zm.toFixed(1)} m deep`; ctx.lineWidth = 3 * S; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(t, nb.x + 14 * S, nb.y); ctx.fillStyle = nb.zm < 0 ? '#fff' : '#9fdcff'; ctx.fillText(t, nb.x + 14 * S, nb.y); }
   // metre rings round the gun, numbered along the edge of its firing arc (kept inside the box)
   ctx.save(); ctx.beginPath(); ctx.rect(bx, by, W - 2 * bx, H - 2 * by); ctx.clip();
   ctx.textAlign = 'center';
@@ -2919,8 +2947,8 @@ function drawEnvTest() {
   ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.beginPath(); ctx.arc(p.x, p.y, bl + airD, s.normal - MAX_OFF, s.normal + MAX_OFF); ctx.stroke();
   ctx.strokeStyle = s.color; ctx.beginPath(); ctx.arc(p.x, p.y, bl + rng, s.normal - MAX_OFF, s.normal + MAX_OFF); ctx.stroke();
   ctx.setLineDash([]);
-  ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.fillStyle = '#fff';
-  ctx.fillText(`Turret ${TLV_NAME[tl]} · hits water at ${((bl + airD) / M).toFixed(1)} m · lands at ${((bl + rng) / M).toFixed(1)} m  ·  Space fire · Z turret level`, W / 2, H - by - 14 * S);
+  ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+  ctx.fillText(`Turret ${TLV_NAME[tl]} · hits water at ${((bl + airD) / M).toFixed(1)} m · lands at ${((bl + rng) / M).toFixed(1)} m  ·  Space fire · Z turret level`, W / 2 + 120 * S, H - by - 40 * S);
   ctx.restore();
 }
 function drawPanel() {
