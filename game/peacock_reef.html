@@ -306,6 +306,7 @@ try {
     if (!(saved.rev >= 4)) { saved.envTest = true; saved.rev = 4; }
     if (!(saved.rev >= 5)) { saved.pool = 1; saved.rev = 5; } // open in the 20 m deep pool
     if (!(saved.rev >= 6)) { if (saved.phys) delete saved.phys.ortho; saved.rev = 6; }
+    if (!(saved.rev >= 13)) { if (saved.phys) delete saved.phys.bend; saved.rev = 13; } // steeper water bend (2)
     if (!(saved.rev >= 12)) { if (saved.phys) { delete saved.phys.run95; delete saved.phys.runFull; } saved.rev = 12; }
     if (!(saved.rev >= 11)) { if (saved.phys) { delete saved.phys.run; delete saved.phys.runHi; } saved.rev = 11; } // straight run 78-88%, different for each round
     if (!(saved.rev >= 10)) { if (saved.phys) { delete saved.phys.run; delete saved.phys.resist; } saved.rev = 10; } // straight run is now a share of the way down
@@ -448,7 +449,7 @@ const V_AIR = 12.3, TAU_W = 0.28, SINK_V = 5;
 // wall rebound, round size and bubble density. Drawing and feel only.
 // air: muzzle speed (m/s); keep: share of speed kept going into the water; drag: seconds for the water to take ~63% of
 // its speed; sink: settling speed after it hits something; zeroG: no gravity and no drag (pure geometry check)
-const PHYS_DEF = {steepFrom: 60, steepCut: 0, air: 30, keep: 0.8, drag: 2, run: 0.78, runHi: 0.88, run95: 0.12, runFull: 0.03, mass: 0.05, resist: 0.2, grav: 9.8, buoy: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, bend: 1.33, shrink: 0.72, angUp: 8, runCap: 30, tmode: 'line', heat: 0, heatSeat: 0, worldW: 18.2, dieTurn: true}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
+const PHYS_DEF = {steepFrom: 60, steepCut: 0, air: 30, keep: 0.8, drag: 2, run: 0.78, runHi: 0.88, run95: 0.12, runFull: 0.03, mass: 0.05, resist: 0.2, grav: 9.8, buoy: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, bend: 2, shrink: 0.72, angUp: 8, runCap: 30, tmode: 'line', heat: 0, heatSeat: 0, worldW: 18.2, dieTurn: true}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
 let PHC = null; const phys = () => PHC || (PHC = Object.assign({}, PHYS_DEF, settings.phys || {}));
 /* DEPTH SHRINK (drawing only): things in the water are drawn smaller the deeper they are, down to (1 - shrink) at the
    sand. Rounds, their shadows, bubbles and targets all use it, so they agree. */
@@ -643,8 +644,8 @@ function physStep(b, dt, P) {
     const f = -pz / (nz - pz); nx = b.wx + (nx - b.wx) * f; ny = b.wy + (ny - b.wy) * f; nz = 0; ev.entered = true;
     if (b.st === 'air') {
       b.st = 'water'; b.run = 0;
-      if (!P.zeroG && (P.bend ?? 1.33) > 1) { /* WATER BEND: at the surface the round turns toward straight down, like light entering water: sin(angle from vertical in water) = sin(angle in air) / bend. Same speed, steeper line. */
-        const vh = Math.hypot(b.vxw, b.vyw), v = Math.hypot(vh, b.vz), al = Math.atan2(vh, Math.max(1e-6, b.vz)), aw = Math.asin(Math.sin(al) / (P.bend ?? 1.33)), nh = v * Math.sin(aw);
+      if (!P.zeroG && (P.bend ?? 2) > 1) { /* WATER BEND: at the surface the round turns toward straight down, like light entering water: sin(angle from vertical in water) = sin(angle in air) / bend. Same speed, steeper line. */
+        const vh = Math.hypot(b.vxw, b.vyw), v = Math.hypot(vh, b.vz), al = Math.atan2(vh, Math.max(1e-6, b.vz)), aw = Math.asin(Math.sin(al) / (P.bend ?? 2)), nh = v * Math.sin(aw);
         if (vh > 1e-6) { b.vxw *= nh / vh; b.vyw *= nh / vh; } b.vz = v * Math.cos(aw);
       }
       { const vh0 = Math.hypot(b.vxw, b.vyw), dive = Math.atan2(Math.max(1e-3, b.vz), vh0); b.runLen = Math.min(P.runCap ?? 30, (b.share ?? (P.run + Math.max(P.run, P.runHi)) / 2) * SAND_D / Math.max(0.05, Math.sin(dive))); /* grazing shots skim just under the surface line, capped at runCap metres */ /* each live round has its own share (78-88%); the preview uses the middle */ } const k = P.zeroG ? 1 : P.keep; b.vxw *= k; b.vyw *= k; b.vz *= k;
