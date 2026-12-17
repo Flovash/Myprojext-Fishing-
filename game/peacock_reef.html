@@ -375,7 +375,10 @@ const AIR_MUL = 1.3, WATER_MUL0 = 0.8, WATER_MUL1 = 0.55;
 // straight down, sink deep and land close). Each round keeps the angle and range of the turret it was fired from.
 // how big a round looks: camera CAM_H m above the water, sand SAND_D m below it, turret TLV_H m above it (low / mid / high)
 // in the air at height y: CAM_H / (CAM_H - y); under water at depth z: CAM_H / (CAM_H + z / 1.33) (water makes depth look shallower)
-const CAM_H = 14, SAND_D = 5, TLV_H = [1.5, 2.5, 3.5, 5]; // turret heights above the water, levels 1-4 (a standing player's gun is about 1.5 m up)
+// two pools to compare (press V in test mode): a 5 m pond seen from 14 m up, or 20 m of water seen from 56 m up
+// (a drone's view). Both give the same pond shape on screen; the deep one shows its depth by colour and steeper shots.
+const POOLS = [{name: '5 m pond', cam: 14, depth: 5, sand: ['#bcc9a4', '#a3b592']}, {name: '20 m deep', cam: 56, depth: 20, sand: ['#86aca0', '#6b9590']}];
+let CAM_H = 14, SAND_D = 5; const TLV_H = [1.5, 2.5, 3.5, 5]; // turret heights above the water, levels 1-4 (a standing player's gun is about 1.5 m up)
 // how far toward the floor something at depth z sits, 0 at the surface .. 1 on the sand, in the same camera math;
 // the camera's slow drift moves each depth by this much of the floor's movement (parallax: deeper moves more)
 const zFrac = z => (1 - CAM_H / (CAM_H + Math.max(0, z) / 1.33)) / (1 - CAM_H / (CAM_H + SAND_D / 1.33));
@@ -408,7 +411,9 @@ const SHELF1 = y => W / 3 + Math.sin(y * 0.012) * 18 * S + Math.sin(y * 0.031 + 
 const SHELF2 = y => W * 2 / 3 + Math.sin(y * 0.01 + 2) * 20 * S + Math.sin(y * 0.027) * 9 * S;
 const TRENCH_X = y => W * 0.83 + Math.sin(y * 0.007 + 0.5) * W * 0.022 + Math.sin(y * 0.023) * 8 * S;
 const TRENCH_W = y => W * 0.045 + Math.sin(y * 0.015) * 6 * S;
-const FLOOR_K = [0, 1, 2].map(() => CAM_H / (CAM_H + SAND_D / 1.33)); // how big the sand looks from the camera: same math as the rounds (about 0.48) // one flat sand floor; how big it looks from above (deeper = smaller, toward the centre)
+const FLOOR_K = [0, 1, 2].map(() => CAM_H / (CAM_H + SAND_D / 1.33));
+function setPool(i) { const P = POOLS[i] || POOLS[0]; CAM_H = P.cam; SAND_D = P.depth; FLOOR_K.fill(CAM_H / (CAM_H + SAND_D / 1.33)); poolIdx = POOLS.indexOf(P); }
+let poolIdx = 0; setPool(settings.pool | 0); // the pool last chosen // how big the sand looks from the camera: same math as the rounds (about 0.48) // one flat sand floor; how big it looks from above (deeper = smaller, toward the centre)
 const floorAt = (x, y, k) => [W / 2 + (x - W / 2) * k, H / 2 + (y - H / 2) * k];
 function floorDepth(x, y) { return 0; } // all sand, one depth (the shelves and trench are kept in git history: commit 28b7221)
 function drawBackground() {
@@ -440,7 +445,7 @@ function drawBackground() {
     if (y0 === 0) b.fillRect(0, 0, W, fy0); else if (y0 === H) b.fillRect(0, fy1, W, H - fy1); else if (x0 === 0) b.fillRect(0, 0, fx0, H); else b.fillRect(fx1, 0, W - fx1, H);
   }
   // the floor
-  const fg = b.createRadialGradient(cx, cy, 0, cx, cy, Math.max(fx1 - fx0, fy1 - fy0) * 0.7); fg.addColorStop(0, '#bcc9a4'); fg.addColorStop(1, '#a3b592'); // sand seen through 20 m of water: the red is gone, blue-green and dim
+  const fg = b.createRadialGradient(cx, cy, 0, cx, cy, Math.max(fx1 - fx0, fy1 - fy0) * 0.7); fg.addColorStop(0, POOLS[poolIdx].sand[0]); fg.addColorStop(1, POOLS[poolIdx].sand[1]); // sand seen through 20 m of water: the red is gone, blue-green and dim
   b.fillStyle = fg; b.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
   b.save(); b.beginPath(); b.rect(fx0, fy0, fx1 - fx0, fy1 - fy0); b.clip();
   for (let i = 0; i < 9000; i++) { const x = rr(fx0, fx1), y = rr(fy0, fy1); b.fillStyle = R() < 0.5 ? 'rgba(255,250,230,.35)' : 'rgba(120,95,55,.22)'; b.fillRect(x, y, rr(0.8, 1.8) * S, rr(0.8, 1.8) * S); }
@@ -875,6 +880,10 @@ addEventListener('keydown', e => {
   if (!running && e.code === 'Enter') { startGame(); return; }
   const dg = running && /^(?:Digit|Numpad)(\d)$/.exec(e.code);
   if (dg && !e.repeat) { addCredits(seats[dg[1] === '0' ? 9 : dg[1] - 1], settings.addAmount || 1000); return; }
+  if (running && e.code === 'KeyV' && !e.repeat && envTest()) { // test mode: switch between the 5 m pond and 20 m deep water
+    setPool(1 - poolIdx); settings.pool = poolIdx; save(); drawBackground(); envCache.key = '';
+    if (seats[0]) seats[0].msg = {text: 'Pool: ' + POOLS[poolIdx].name, t: 0}; return;
+  }
   keys.add(e.code);
   if (running && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Slash'].includes(e.code)) e.preventDefault();
 });
@@ -3094,7 +3103,7 @@ function drawEnvTestBody() {
   ctx.restore();
   ctx.setLineDash([]);
   ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(14,24,38,.85)'; ctx.fillRect(W / 2 - 330 * S, 36 * S, 660 * S, 20 * S); ctx.fillStyle = '#fff';
-  ctx.fillText(`Turret ${TLV_NAME[tl]} (${TLV_H[tl]} m up) · gun ${Math.round(gunAng(s))}° down · hits water at ${((bl + airD) / M).toFixed(1)} m · lands at ${((bl + rng) / M).toFixed(1)} m  ·  Space fire · Z turret · X steeper · C further`, W / 2, 46 * S);
+  ctx.fillText(`${POOLS[poolIdx].name} · turret ${TLV_NAME[tl]} (${TLV_H[tl]} m up) · gun ${Math.round(gunAng(s))}° down · hits water at ${((bl + airD) / M).toFixed(1)} m · lands at ${((bl + rng) / M).toFixed(1)} m  ·  Space fire · Z turret · X steeper · C further · V pool`, W / 2, 46 * S);
   }
   ctx.restore();
 }
