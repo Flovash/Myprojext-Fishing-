@@ -111,7 +111,7 @@ select{background:#0a222b;border:1px solid var(--line);border-radius:8px;padding
         <div class="field"><label for="sDensity">Fish amount</label><select id="sDensity"><option value="few">Few</option><option value="normal">Normal</option><option value="lots">Lots</option></select></div>
         <div class="field"><label for="sSpeed">Fish speed</label><select id="sSpeed"><option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option></select></div>
         <div class="field"><label for="sBoss">Boss waves</label><select id="sBoss"><option value="1">On</option><option value="0">Off</option></select></div>
-        <div class="field"><label for="sFire">Fire rate</label><select id="sFire"><option value="1.5">1.5 per second</option><option value="3">3 per second</option><option value="6">6 per second</option><option value="9">9 per second</option></select></div>
+        <div class="field"><label for="sFire">Fire rate</label><select id="sFire"><option value="1.5">1.5 per second</option><option value="3">3 per second</option><option value="6">6 per second</option><option value="9">9 per second</option><option value="12">12 per second</option></select></div>
         <div class="field"><label for="sVolume">Sound volume</label><input id="sVolume" type="range" min="0" max="1" step="0.05"></div>
         <div class="field check"><input id="sBounce" type="checkbox"><label for="sBounce">Bullets bounce off walls</label></div>
         <div class="field check"><input id="sPanel" type="checkbox"><label for="sPanel">Show bank panel</label></div>
@@ -253,9 +253,16 @@ const DIFF = {easy: 1.02, normal: 1.0, hard: 0.97};
 const TARGET = {easy: 0.995, normal: 0.975, hard: 0.945};
 
 // ================= SETTINGS =================
-const DEFAULTS = {players: 6, addAmount: 1000, diff: 'normal', density: 'normal', speed: 'normal', boss: 1, fire: 1.5, volume: 0.6, sound: true, bounce: true, panel: false, seatInput: Array(10).fill('auto')};
+const DEFAULTS = {players: 6, addAmount: 1000, diff: 'normal', density: 'normal', speed: 'normal', boss: 1, fire: 6, volume: 0.6, sound: true, bounce: true, panel: false, seatInput: Array(10).fill('auto'), rev: 2};
 let settings = structuredClone(DEFAULTS);
-try { const saved = JSON.parse(localStorage.getItem('peacockreef.v2') || 'null'); if (saved) settings = Object.assign(settings, saved); } catch (e) {}
+try {
+  const saved = JSON.parse(localStorage.getItem('peacockreef.v2') || 'null');
+  if (saved) {
+    // rev 2: the old default of 1.5 shots/s was too slow; move saved settings from before rev 2 to the new default once
+    if (!(saved.rev >= 2)) { if (saved.fire === 1.5) saved.fire = DEFAULTS.fire; saved.rev = 2; }
+    settings = Object.assign(settings, saved);
+  }
+} catch (e) {}
 if (!Array.isArray(settings.seatInput) || settings.seatInput.length !== 10) settings.seatInput = Array(10).fill('auto');
 const save = () => { try { localStorage.setItem('peacockreef.v2', JSON.stringify(settings)); } catch (e) {} };
 
@@ -316,31 +323,129 @@ function resize() {
   drawBackground();
   if (!bubbles.length) for (let i = 0; i < 40; i++) bubbles.push({x: rand(0, W), y: rand(0, H), r: rand(1, 4), v: rand(12, 40)});
 }
+// The pond look. Drawing only: nothing here touches fish, odds or pays.
+// It uses its own seeded random (pondRng), never Math.random, so the player lab's seeded nights stay the same.
+function pondRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const pondHash = n => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); };
+let lilyPads = [];
 function drawBackground() {
   bg.width = cv.width; bg.height = cv.height;
   const b = bg.getContext('2d');
   b.setTransform(DPR, 0, 0, DPR, 0, 0);
-  const g = b.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.75);
-  g.addColorStop(0, '#0e5a68'); g.addColorStop(0.55, '#073847'); g.addColorStop(1, '#021820');
+  const R = pondRng(20261216), rr = (lo, hi) => lo + R() * (hi - lo);
+  // the old reef background used 2,512 Math.random calls; use the same number so lab seeds replay the same nights
+  for (let i = 0; i < 2512; i++) Math.random();
+  const bank = 70 * S; // width of the left and right banks
+
+  // pond water over the bed: deeper (darker) in the middle, shallow and warmer at the edges
+  const g = b.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.7);
+  g.addColorStop(0, '#13463f'); g.addColorStop(0.5, '#1c5a4b'); g.addColorStop(0.85, '#2f6a4c'); g.addColorStop(1, '#46744a');
   b.fillStyle = g; b.fillRect(0, 0, W, H);
-  for (let i = 0; i < 500; i++) { b.fillStyle = `rgba(200,240,230,${rand(0.02, 0.07)})`; b.beginPath(); b.arc(rand(0, W), rand(0, H), rand(0.5, 2), 0, TAU); b.fill(); }
-  const coral = (x, y, ang, len, w, col, depth) => {
-    if (depth <= 0 || len < 4) return;
-    const x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len;
-    b.strokeStyle = col; b.lineWidth = w; b.lineCap = 'round';
-    b.beginPath(); b.moveTo(x, y); b.lineTo(x2, y2); b.stroke();
-    coral(x2, y2, ang - rand(0.3, 0.6), len * 0.72, w * 0.72, col, depth - 1);
-    coral(x2, y2, ang + rand(0.3, 0.6), len * 0.72, w * 0.72, col, depth - 1);
-  };
-  const corals = ['#c8476b', '#e07a3c', '#8a4fd0', '#d6577f', '#2fa38f'];
-  for (let side = 0; side < 2; side++) {
-    const ex = side ? W : 0, dir = side ? PI : 0;
-    for (let k = 0; k < 4; k++) {
-      const y = H * (0.2 + k * 0.2) + rand(-30, 30);
-      b.fillStyle = 'rgba(2,14,20,.55)'; b.beginPath(); b.ellipse(ex, y, 60 * S, 45 * S, 0, 0, TAU); b.fill();
-      b.globalAlpha = 0.55; coral(ex, y, dir + rand(-0.5, 0.5), 30 * S, 7 * S, corals[(k + side * 2) % corals.length], 5); b.globalAlpha = 1;
+
+  // silt and sand patches
+  for (let i = 0; i < 14; i++) {
+    const x = rr(0, W), y = rr(0, H), r = rr(80, 220) * S, sg = b.createRadialGradient(x, y, 0, x, y, r);
+    sg.addColorStop(0, `rgba(196,176,120,${rr(0.05, 0.11)})`); sg.addColorStop(1, 'rgba(196,176,120,0)');
+    b.fillStyle = sg; b.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // pebbles on the bed, more of them in the shallows near the edges
+  const pebbleCols = ['#6f7a62', '#8a8467', '#5d6a5a', '#9a8f70', '#4f5d52', '#7d7a5f'];
+  for (let i = 0; i < 420; i++) {
+    const x = rr(0, W), y = rr(0, H), ex = Math.min(x, W - x) / (W / 2), ey = Math.min(y, H - y) / (H / 2);
+    if (R() < Math.min(ex, ey) * 0.75) continue; // thin out toward the deep middle
+    const rx = rr(2, 7) * S, ry = rx * rr(0.6, 0.95), a = rr(0, PI);
+    b.globalAlpha = rr(0.25, 0.55);
+    b.fillStyle = pebbleCols[(R() * pebbleCols.length) | 0]; b.beginPath(); b.ellipse(x, y, rx, ry, a, 0, TAU); b.fill();
+    b.fillStyle = 'rgba(235,240,215,.35)'; b.beginPath(); b.ellipse(x - rx * 0.25, y - ry * 0.3, rx * 0.4, ry * 0.3, a, 0, TAU); b.fill();
+  }
+  b.globalAlpha = 1;
+  // sunken leaves
+  for (let i = 0; i < 10; i++) {
+    const x = rr(0, W), y = rr(0, H), L = rr(10, 18) * S;
+    b.save(); b.translate(x, y); b.rotate(rr(0, TAU)); b.globalAlpha = 0.28; b.fillStyle = ['#6b5a2e', '#7a4a26', '#56602f'][i % 3];
+    b.beginPath(); b.moveTo(-L, 0); b.quadraticCurveTo(0, -L * 0.55, L, 0); b.quadraticCurveTo(0, L * 0.55, -L, 0); b.fill(); b.restore();
+  }
+  // waterweed lying with the current, near the banks
+  b.lineCap = 'round';
+  for (let side = 0; side < 2; side++) for (let k = 0; k < 7; k++) {
+    const x0 = side ? W - bank - rr(0, 50) * S : bank + rr(0, 50) * S, y0 = rr(0.06, 0.94) * H, dir = side ? -1 : 1;
+    for (let s2 = 0; s2 < 5; s2++) {
+      const len = rr(40, 110) * S, bend = rr(-40, 40) * S, ang = rr(-0.5, 0.5);
+      b.strokeStyle = `rgba(${40 + (R() * 30 | 0)},${100 + (R() * 50 | 0)},${50 + (R() * 20 | 0)},${rr(0.35, 0.6)})`; b.lineWidth = rr(2, 4.5) * S;
+      b.beginPath(); b.moveTo(x0, y0);
+      b.quadraticCurveTo(x0 + dir * len * 0.5 * Math.cos(ang), y0 + bend, x0 + dir * len * Math.cos(ang), y0 + len * Math.sin(ang));
+      b.stroke();
     }
   }
+  // banks: mossy earth with a wobbly shoreline, stones along the water's edge, reeds and grass
+  for (let side = 0; side < 2; side++) {
+    const dir = side ? -1 : 1, ex = side ? W : 0, edge = y => ex + dir * (bank + Math.sin(y * 0.013 + side * 3) * 10 * S + Math.sin(y * 0.041 + side) * 5 * S);
+    // the shallow shelf just inside the shore
+    b.fillStyle = 'rgba(150,170,110,.16)'; b.beginPath(); b.moveTo(ex, 0);
+    for (let y = 0; y <= H; y += 8) b.lineTo(edge(y) + dir * 26 * S, y);
+    b.lineTo(ex, H); b.fill();
+    const eg = b.createLinearGradient(ex, 0, ex + dir * bank * 1.2, 0);
+    eg.addColorStop(0, '#2c3a22'); eg.addColorStop(0.65, '#3f5530'); eg.addColorStop(1, '#4d6a38');
+    b.fillStyle = eg; b.beginPath(); b.moveTo(ex, 0);
+    for (let y = 0; y <= H; y += 8) b.lineTo(edge(y), y);
+    b.lineTo(ex, H); b.fill();
+    // moss speckles
+    for (let i = 0; i < 160; i++) { const y = rr(0, H), x = ex + dir * rr(0, bank * 0.95); b.fillStyle = `rgba(${90 + (R() * 50 | 0)},${130 + (R() * 50 | 0)},60,${rr(0.15, 0.4)})`; b.beginPath(); b.arc(x, y, rr(1, 3.5) * S, 0, TAU); b.fill(); }
+    // stones along the shore
+    for (let y = rr(0, 30); y < H; y += rr(22, 46) * S) {
+      const x = edge(y) - dir * rr(-2, 10) * S, r = rr(9, 20) * S;
+      b.fillStyle = 'rgba(10,25,20,.35)'; b.beginPath(); b.ellipse(x + 4 * S, y + 5 * S, r, r * 0.8, 0, 0, TAU); b.fill();
+      const sg = b.createRadialGradient(x - r * 0.35, y - r * 0.35, 1, x, y, r);
+      const tone = (R() * 40) | 0; sg.addColorStop(0, `rgb(${170 + tone},${168 + tone},${150 + tone})`); sg.addColorStop(1, `rgb(${85 + tone},${88 + tone},${78 + tone})`);
+      b.fillStyle = sg; b.beginPath(); b.ellipse(x, y, r, r * rr(0.7, 0.9), rr(0, PI), 0, TAU); b.fill();
+      if (R() < 0.5) { b.fillStyle = 'rgba(110,150,70,.55)'; b.beginPath(); b.ellipse(x - dir * r * 0.3, y - r * 0.3, r * 0.5, r * 0.3, 0, 0, TAU); b.fill(); }
+    }
+    // reed clumps (seen from above: spikes fanning out) and cattails
+    for (let k = 0; k < 9; k++) {
+      const y = rr(0.04, 0.96) * H, x = ex + dir * rr(bank * 0.25, bank * 0.8);
+      for (let n = 0; n < 9; n++) {
+        const a = rr(-PI, PI), len = rr(14, 34) * S;
+        b.strokeStyle = `rgba(${110 + (R() * 50 | 0)},${150 + (R() * 50 | 0)},${60 + (R() * 30 | 0)},.85)`; b.lineWidth = rr(1.5, 3) * S;
+        b.beginPath(); b.moveTo(x, y); b.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); b.stroke();
+      }
+      if (R() < 0.5) { b.fillStyle = '#5a3a1e'; b.beginPath(); b.ellipse(x + dir * 4 * S, y - 3 * S, 3.5 * S, 7 * S, rr(-0.5, 0.5), 0, TAU); b.fill(); }
+    }
+  }
+  // lily pads with a few flowers, kept to the sides and corners so they never hide the middle of the table
+  lilyPads = [];
+  const padSpots = [[0.03, 0.16], [0.07, 0.42], [0.04, 0.7], [0.08, 0.88], [0.93, 0.13], [0.96, 0.36], [0.92, 0.62], [0.95, 0.85], [0.2, 0.08], [0.8, 0.92]];
+  for (const [fx, fy] of padSpots) {
+    const n = 1 + ((R() * 3) | 0);
+    for (let j = 0; j < n; j++) {
+      const r = rr(18, 34) * S, x = fx * W + rr(-30, 30) * S, y = fy * H + rr(-30, 30) * S;
+      const x2 = Math.min(W - bank * 0.6, Math.max(bank * 0.6, x + (j ? rr(-1, 1) * r * 2 : 0)));
+      const y2 = y + (j ? rr(-1, 1) * r * 1.8 : 0);
+      lilyPads.push({x: x2, y: y2, r, a: rr(0, TAU), flower: R() < 0.32, hue: R() < 0.6 ? 'pink' : 'white'});
+    }
+  }
+  for (const p of lilyPads) {
+    b.fillStyle = 'rgba(8,30,22,.35)'; b.beginPath(); b.ellipse(p.x + p.r * 0.25, p.y + p.r * 0.35, p.r, p.r * 0.95, 0, 0, TAU); b.fill();
+    b.save(); b.translate(p.x, p.y); b.rotate(p.a);
+    const pg = b.createRadialGradient(-p.r * 0.3, -p.r * 0.3, 1, 0, 0, p.r);
+    pg.addColorStop(0, '#7fc25a'); pg.addColorStop(0.7, '#4f9a3f'); pg.addColorStop(1, '#3a7a32');
+    b.fillStyle = pg; b.beginPath(); b.moveTo(0, 0); b.arc(0, 0, p.r, 0.22, TAU - 0.22); b.closePath(); b.fill();
+    b.strokeStyle = 'rgba(40,90,30,.55)'; b.lineWidth = 1.5 * S; b.stroke();
+    b.strokeStyle = 'rgba(200,240,160,.3)'; b.lineWidth = 1 * S;
+    for (let v = 0; v < 7; v++) { const va = 0.6 + v * ((TAU - 1.2) / 6); b.beginPath(); b.moveTo(0, 0); b.lineTo(Math.cos(va) * p.r * 0.9, Math.sin(va) * p.r * 0.9); b.stroke(); }
+    if (p.flower) {
+      const fr = p.r * 0.55, petal = p.hue === 'pink' ? ['#f7b8cf', '#e46f9b'] : ['#ffffff', '#d9e4ee'];
+      for (let ring = 0; ring < 2; ring++) for (let k = 0; k < 8; k++) {
+        const a = k * TAU / 8 + ring * 0.39, rad = fr * (ring ? 0.55 : 0.9);
+        b.fillStyle = petal[ring]; b.save(); b.rotate(a); b.beginPath(); b.ellipse(rad * 0.55, 0, rad * 0.55, rad * 0.22, 0, 0, TAU); b.fill(); b.restore();
+      }
+      b.fillStyle = '#ffd34a'; b.beginPath(); b.arc(0, 0, fr * 0.2, 0, TAU); b.fill();
+    }
+    b.restore();
+  }
+  // soft shade near the top and bottom (under the seats) and a light vignette
+  const vg = b.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(4,16,10,.4)');
+  b.fillStyle = vg; b.fillRect(0, 0, W, H);
 }
 
 // ================= AUDIO =================
@@ -457,7 +562,7 @@ function seatPay(seat, n, kind) { if (!seats.includes(seat) || !(n > 0)) return;
 function shoot(s) {
   const free = !running;
   if (!free && s.points <= 0) return;
-  if (bullets.filter(b => b.seat === s).length >= 24) return;
+  if (bullets.filter(b => b.seat === s).length >= 48) return;
   const bet = free ? 0 : Math.min(s.bet, s.points);
   s.points -= bet; if (!free) bookWager('gun', bet);
   const lvl = Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet))));
@@ -1939,23 +2044,103 @@ function drawBobber(bb) {
     for (let k = 0; k < F.need; k++) { ctx.fillStyle = k < F.got ? '#58e07a' : 'rgba(255,255,255,.25)'; ell(bb.x + (k - (F.need - 1) / 2) * 16 * S, y + 33 * S, 5 * S, 5 * S); ctx.fill(); }
   }
 }
-function drawScene() {
-  ctx.drawImage(bg, 0, 0, W, H);
+// ---- pond look, moving parts. Drawing only, and no Math.random here (the lab calls drawScene during seeded runs). ----
+function drawPondLight() {
   ctx.globalCompositeOperation = 'lighter';
+  // sun patches drifting slowly over the bed
   for (let i = 0; i < 5; i++) {
-    const x = W * (0.15 + 0.7 * (Math.sin(time * 0.09 * (i + 1) + i * 2) + 1) / 2), y = H * (0.15 + 0.7 * (Math.cos(time * 0.07 * (i + 2) + i) + 1) / 2), r = Math.min(W, H) * 0.4;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(80,220,200,.07)'); g.addColorStop(1, 'rgba(80,220,200,0)');
+    const x = W * (0.15 + 0.7 * (Math.sin(time * 0.07 * (i + 1) + i * 2) + 1) / 2), y = H * (0.15 + 0.7 * (Math.cos(time * 0.05 * (i + 2) + i) + 1) / 2), r = Math.min(W, H) * 0.38;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(255,236,160,.06)'); g.addColorStop(1, 'rgba(255,236,160,0)');
     ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  for (let i = 0; i < 4; i++) { const x = W * (0.1 + i * 0.27) + Math.sin(time * 0.3 + i) * 40; ctx.fillStyle = 'rgba(190,255,240,.025)'; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 90, 0); ctx.lineTo(x - 120, H); ctx.lineTo(x - 260, H); ctx.fill(); }
+  // caustics: thin wavering bright lines, the sunlight bent by the ripples
+  ctx.lineWidth = 2 * S; ctx.lineCap = 'round';
+  const step = 70 * S;
+  for (let k = 0; k < 2; k++) {
+    ctx.strokeStyle = k ? 'rgba(220,255,200,.035)' : 'rgba(255,250,200,.045)';
+    for (let row = -1; row * step < H + step; row++) {
+      ctx.beginPath();
+      for (let x = 0; x <= W + 20; x += 20) {
+        const y = row * step + Math.sin(x * 0.018 + time * (k ? 0.9 : 0.7) + row * 1.7) * 18 * S + Math.sin(x * 0.047 - time * 1.1 + row) * 7 * S + (k ? step / 2 : 0);
+        x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
+  }
   ctx.globalCompositeOperation = 'source-over';
+}
+function drawFishShadow(f) {
+  // a soft shadow on the pond bed, offset as if the sun is high to the upper left
+  const L = f.len, Hh = f.h, k = f.dead ? Math.max(0, 1 - f.dieT / 0.7) : 1;
+  if (k <= 0) return;
+  const dx = (6 + L * 0.08) * S, dy = (9 + L * 0.12) * S;
+  ctx.save(); ctx.translate(f.x + dx, f.y + dy); ctx.rotate(f.heading);
+  ctx.fillStyle = `rgba(4,22,16,${0.24 * k})`; ell(0, 0, L * 0.46, Hh * 0.42); ctx.fill();
+  ctx.restore();
+}
+function drawLeaf(x, y, L, a, col) {
+  ctx.save(); ctx.translate(x + 4 * S, y + 6 * S); ctx.rotate(a);
+  ctx.fillStyle = 'rgba(4,22,16,.25)'; ctx.beginPath(); ctx.moveTo(-L, 0); ctx.quadraticCurveTo(0, -L * 0.6, L, 0); ctx.quadraticCurveTo(0, L * 0.6, -L, 0); ctx.fill();
+  ctx.restore();
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-L, 0); ctx.quadraticCurveTo(0, -L * 0.6, L, 0); ctx.quadraticCurveTo(0, L * 0.6, -L, 0); ctx.fill();
+  ctx.strokeStyle = 'rgba(60,30,10,.45)'; ctx.lineWidth = 1 * S; ctx.beginPath(); ctx.moveTo(-L * 1.25, 0); ctx.lineTo(L * 0.9, 0); ctx.stroke();
+  ctx.restore();
+}
+function drawPondSurface() {
+  // pollen and seeds floating on top (these are the old bubbles, same movement)
+  for (const b of bubbles) { ctx.fillStyle = 'rgba(250,240,190,.32)'; ell(b.x, b.y, b.r * 0.55, b.r * 0.55); ctx.fill(); }
+  // ripples where something touched the surface
+  ctx.lineWidth = 1.5 * S;
+  for (let i = 0; i < 7; i++) {
+    const p = 3.2 + i * 0.7, u = time / p + i * 0.37, c = Math.floor(u), fr = u - c;
+    const x = W * (0.12 + 0.76 * pondHash(i * 131 + c)), y = H * (0.1 + 0.8 * pondHash(i * 71 + c * 3.1));
+    for (let ring = 0; ring < 2; ring++) {
+      const r = (6 + 70 * fr) * S * (ring ? 0.6 : 1), al = (1 - fr) * (ring ? 0.22 : 0.32);
+      ctx.strokeStyle = `rgba(225,250,240,${al})`; ell(x, y, r, r * 0.92); ctx.stroke();
+    }
+  }
+  // leaves drifting across on the surface
+  const leafCols = ['#c9892e', '#a8552a', '#8fa23a', '#d9a640', '#b8642c', '#7c9a34'];
+  for (let i = 0; i < 6; i++) {
+    const v = (5 + 5 * pondHash(i + 9)) * S, span = W + 120 * S, dir = i % 2 ? 1 : -1;
+    let x = (pondHash(i) * span + dir * time * v) % span; if (x < 0) x += span; x -= 60 * S;
+    const y = H * (0.12 + 0.76 * pondHash(i + 3)) + Math.sin(time * 0.2 + i) * 22 * S;
+    drawLeaf(x, y, (9 + 5 * pondHash(i + 5)) * S, i + time * 0.06 * dir, leafCols[i]);
+  }
+  // a dragonfly that darts across now and then
+  const cyc = 38, u = time / cyc, c = Math.floor(u), t = (u - c) * cyc, dur = 8;
+  if (t < dur) {
+    const q = t / dur, fromLeft = pondHash(c * 7.3) < 0.5;
+    const y0 = H * (0.2 + 0.6 * pondHash(c * 3.7)), y1 = H * (0.2 + 0.6 * pondHash(c * 5.1));
+    // darts and hovers: progress moves in steps with short pauses
+    const e = q + Math.sin(q * TAU * 3) * 0.035;
+    const sx = fromLeft ? -40 * S : W + 40 * S, ex2 = fromLeft ? W + 40 * S : -40 * S;
+    const x = sx + (ex2 - sx) * e, y = y0 + (y1 - y0) * e + Math.sin(q * TAU * 2.3) * 60 * S;
+    const head = Math.atan2((y1 - y0) / (ex2 - sx) + Math.cos(q * TAU * 2.3) * 0.2, 1) + (fromLeft ? 0 : PI);
+    const sc = 1.1 * S;
+    ctx.save(); ctx.translate(x + 14 * S, y + 22 * S); ctx.rotate(head); ctx.fillStyle = 'rgba(4,22,16,.2)';
+    ell(0, 0, 16 * sc, 3 * sc); ctx.fill(); ell(2 * sc, -9 * sc, 3 * sc, 10 * sc); ctx.fill(); ell(2 * sc, 9 * sc, 3 * sc, 10 * sc); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.translate(x, y); ctx.rotate(head);
+    const flick = 0.75 + 0.25 * Math.sin(time * 60);
+    ctx.fillStyle = 'rgba(220,240,255,.45)';
+    for (const [wx, sg, len] of [[4, -1, 13], [4, 1, 13], [-1, -1, 11], [-1, 1, 11]]) { ctx.save(); ctx.translate(wx * sc, 0); ctx.rotate(sg * (0.25 + (wx < 0 ? 0.2 : 0))); ell(0, sg * len * 0.5 * sc * flick, 2.6 * sc, len * 0.5 * sc * flick); ctx.fill(); ctx.restore(); }
+    ctx.strokeStyle = '#1f8fb0'; ctx.lineWidth = 2.4 * sc; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-16 * sc, 0); ctx.lineTo(6 * sc, 0); ctx.stroke();
+    ctx.fillStyle = '#2aa7c9'; ell(8 * sc, 0, 3.2 * sc, 3.4 * sc); ctx.fill();
+    ctx.fillStyle = '#0d3b4a'; ell(9 * sc, -1.6 * sc, 1.2 * sc, 1.2 * sc); ctx.fill(); ell(9 * sc, 1.6 * sc, 1.2 * sc, 1.2 * sc); ctx.fill();
+    ctx.restore();
+  }
+}
+function drawScene() {
+  ctx.drawImage(bg, 0, 0, W, H);
+  drawPondLight();
   if (season.def.tint) { ctx.fillStyle = season.def.tint; ctx.fillRect(0, 0, W, H); }
   if (director.scene && director.scene.dark) { const k = clamp(Math.min(director.sceneT, director.sceneDur - director.sceneT) / 3, 0, 1); ctx.fillStyle = `rgba(0,8,20,${0.45 * k})`; ctx.fillRect(0, 0, W, H); }
-  ctx.strokeStyle = 'rgba(210,250,245,.35)'; ctx.lineWidth = 1;
-  for (const b of bubbles) { ell(b.x, b.y, b.r, b.r); ctx.stroke(); }
+  for (const f of fish) drawFishShadow(f);
   for (const bb of bobbers) drawBobber(bb);
   for (const k of inks) { const q = k.t / 1.6; ctx.fillStyle = `rgba(20,12,30,${0.55 * (1 - q)})`; ell(k.x, k.y, k.r * (0.6 + q), k.r * (0.6 + q) * 0.8); ctx.fill(); ell(k.x + k.r * 0.4, k.y - k.r * 0.2, k.r * (0.3 + q * 0.6), k.r * (0.3 + q * 0.6)); ctx.fill(); }
   for (const f of fish) drawFish(f);
+  drawPondSurface();
   for (const z of zaps) {
     ctx.strokeStyle = '#fff176'; ctx.globalAlpha = 1 - z.t / 0.5; ctx.lineWidth = 3 * S; ctx.beginPath();
     z.pts.forEach((p, i) => { const jx = rand(-8, 8) * S, jy = rand(-8, 8) * S; i ? ctx.lineTo(p.x + jx, p.y + jy) : ctx.moveTo(p.x, p.y); }); ctx.stroke(); ctx.globalAlpha = 1;
