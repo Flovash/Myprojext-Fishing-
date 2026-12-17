@@ -497,35 +497,44 @@ function tone(freq, dur, type = 'sine', vol = 0.1, slide = 0, delay = 0) {
   g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.02);
 }
-// a real-sounding machine-gun shot: the supersonic crack, the muzzle blast thump, the bolt's metal clack and a short
-// room tail, panned toward the seat that fired. Its own noise (seeded, never Math.random) and a counter for variety.
+// gunshot voiced like a short 5.56 carbine (the owner likes the H&K G36C sound): a very sharp, bright supersonic snap,
+// a short tight blast (short barrel: more bark, less boom), a quick metallic ring off the receiver, a light bolt tick
+// and a slapback echo off the water. Synthesised, no recording; panned toward the seat. Seeded noise, never Math.random.
 let gunNoise = null, gunN = 0;
 function gunshot(pan) {
   if (!actx || !settings.sound) return;
   if (!gunNoise) { const r = pondRng(4471), n = Math.floor(actx.sampleRate * 0.6); gunNoise = actx.createBuffer(1, n, actx.sampleRate); const d = gunNoise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = r() * 2 - 1; }
-  const t = actx.currentTime, v = 1 + ((gunN++ * 7) % 5 - 2) * 0.04; // each shot a hair different
-  const bus = actx.createGain(); bus.gain.value = 0.9;
+  const t = actx.currentTime, k = gunN++, v = 1 + ((k * 7) % 5 - 2) * 0.03; // each shot a hair different
+  const bus = actx.createGain(); bus.gain.value = 0.95;
   if (actx.createStereoPanner) { const pn = actx.createStereoPanner(); pn.pan.value = clamp(pan || 0, -0.8, 0.8); bus.connect(pn); pn.connect(master); } else bus.connect(master);
-  const burst = (dur, vol, type, freq, q, off) => {
+  // slapback: one quiet, darker copy of the shot off the far bank
+  const slap = actx.createDelay(0.3), sg = actx.createGain(), sf = actx.createBiquadFilter();
+  slap.delayTime.value = 0.085; sg.gain.value = 0.22; sf.type = 'lowpass'; sf.frequency.value = 2200;
+  bus.connect(slap); slap.connect(sf); sf.connect(sg); sg.connect(master);
+  const burst = (at, dur, vol, type, freq, q, off) => {
     const src = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
     src.buffer = gunNoise; f.type = type; f.frequency.value = freq * v; f.Q.value = q;
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f); f.connect(g); g.connect(bus); src.start(t, off); src.stop(t + dur + 0.02);
+    g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(vol, t + at + 0.001); g.gain.exponentialRampToValueAtTime(0.0001, t + at + dur);
+    src.connect(f); f.connect(g); g.connect(bus); src.start(t + at, off); src.stop(t + at + dur + 0.02);
   };
-  burst(0.035, 0.32, 'highpass', 2400, 0.7, (gunN % 9) * 0.05);      // crack
-  burst(0.12, 0.26, 'bandpass', 900, 0.9, (gunN % 7) * 0.06 + 0.01); // blast body
-  burst(0.32, 0.07, 'lowpass', 600, 0.5, (gunN % 5) * 0.08 + 0.02);  // tail rolling off the water
-  // muzzle thump: a fast falling sine, pushed through a soft clipper so it punches
+  burst(0, 0.012, 0.45, 'highpass', 5000, 0.7, (k % 9) * 0.05);         // the snap: a hard, very short click
+  burst(0, 0.05, 0.38, 'bandpass', 2800, 1.1, (k % 7) * 0.06 + 0.01);   // bright crack, where a 5.56 lives
+  burst(0.002, 0.09, 0.3, 'bandpass', 1100, 0.9, (k % 5) * 0.08 + 0.02); // short-barrel bark
+  burst(0.01, 0.22, 0.06, 'lowpass', 900, 0.5, (k % 3) * 0.1 + 0.03);    // tail
+  // blast: a short, tight thump, higher and quicker than a big gun's boom, clipped so it punches
   const o = actx.createOscillator(), ws = actx.createWaveShaper(), g = actx.createGain(), c = new Float32Array(256);
-  for (let i = 0; i < 256; i++) { const x = i / 127.5 - 1; c[i] = Math.tanh(x * 3); }
-  ws.curve = c; o.type = 'sine'; o.frequency.setValueAtTime(170 * v, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.09);
-  g.gain.setValueAtTime(0.32, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
-  o.connect(ws); ws.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.15);
-  // bolt: a little metallic clack just after the blast
-  const m = actx.createOscillator(), mg = actx.createGain(), mf = actx.createBiquadFilter();
-  m.type = 'square'; m.frequency.value = 2900 * v; mf.type = 'bandpass'; mf.frequency.value = 3200; mf.Q.value = 6;
-  mg.gain.setValueAtTime(0.0001, t + 0.03); mg.gain.exponentialRampToValueAtTime(0.05, t + 0.032); mg.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
-  m.connect(mf); mf.connect(mg); mg.connect(bus); m.start(t + 0.03); m.stop(t + 0.06);
+  for (let i = 0; i < 256; i++) { const x = i / 127.5 - 1; c[i] = Math.tanh(x * 4); }
+  ws.curve = c; o.type = 'sine'; o.frequency.setValueAtTime(240 * v, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.05);
+  g.gain.setValueAtTime(0.26, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
+  o.connect(ws); ws.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.09);
+  // metallic ring of the receiver: inharmonic partials that die fast
+  for (const [hz, a, d] of [[1870, 0.035, 0.07], [3150, 0.025, 0.05], [4630, 0.015, 0.035]]) {
+    const m = actx.createOscillator(), mg = actx.createGain(); m.type = 'sine'; m.frequency.value = hz * v;
+    mg.gain.setValueAtTime(a, t + 0.004); mg.gain.exponentialRampToValueAtTime(0.0001, t + 0.004 + d);
+    m.connect(mg); mg.connect(bus); m.start(t + 0.004); m.stop(t + 0.01 + d);
+  }
+  // bolt carrier: a light tick as it cycles
+  burst(0.038, 0.012, 0.06, 'bandpass', 3600, 5, (k % 4) * 0.07);
 }
 function sfx(name, pan) {
   const now = performance.now(), gap = {shoot: 45, hit: 40, catch: 60, coin: 50, bet: 40}[name] || 0;
