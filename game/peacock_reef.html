@@ -2729,23 +2729,49 @@ function drawScene() {
   chips = chips.filter(c => time - c.t0 < 0.45);
   for (const c of chips) {
     const k = (time - c.t0) / 0.45;
+    if (c.splash) { // the round punching into the water: a white ring, a burst of drops, a flash of foam
+      ctx.strokeStyle = `rgba(220,245,255,${0.8 * (1 - k)})`; ctx.lineWidth = (3 - k * 2) * S; ell(c.x, c.y, (4 + k * 26) * S, (4 + k * 24) * S); ctx.stroke();
+      ctx.fillStyle = `rgba(240,250,255,${0.9 * (1 - k)})`;
+      for (let i = 0; i < 8; i++) { const a2 = i / 8 * TAU + pondHash(i + Math.floor(c.x)) * 0.6, d = (3 + k * 18) * S, r2 = (2.6 - k * 1.6) * S * (1 + Math.sin(k * PI)); ell(c.x + Math.cos(a2) * d, c.y + Math.sin(a2) * d, r2, r2); ctx.fill(); }
+      ctx.fillStyle = `rgba(255,255,255,${0.6 * (1 - k)})`; ell(c.x, c.y, (6 - k * 4) * S, (6 - k * 4) * S); ctx.fill();
+      continue;
+    }
     ctx.fillStyle = `rgba(150,170,200,${0.5 * (1 - k)})`;
     for (let i = 0; i < 6; i++) { const a = pondHash(i + Math.floor(c.x) * 0.31 + Math.floor(c.y)) * TAU, d = (4 + k * 22) * S * (0.6 + 0.6 * pondHash(i * 7)); ell(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, (3 + k * 5) * S, (3 + k * 5) * S); ctx.fill(); }
     ctx.fillStyle = `rgba(255,230,150,${1 - k})`; for (let i = 0; i < 5; i++) { const a = pondHash(i * 3 + Math.floor(c.y) * 0.7) * TAU, d = k * 30 * S; ell(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, 1.4 * S, 1.4 * S); ctx.fill(); }
   }
   for (const b of bullets) {
-    // shots plunge into the trench: fired from up here, they get smaller, dimmer and bluer the deeper they go
-    const dep = clamp((4 - b.life) / 2.2, 0, 1), sc = 1.15 - dep * 0.5;
-    const a = Math.atan2(b.vy, b.vx), len = (14 + b.lvl * 2) * S * sc, wd = (5 + b.lvl * 0.8) * S * sc;
-    // a trail of little bubbles behind the round
+    // FIRED DOWN FROM ABOVE. Drawing only (where the round is and what it hits are unchanged):
+    // it leaves the muzzle big (close to us), and shrinks the further it travels (falling away from us); while it is
+    // still in the air its shadow on the water lies off to one side and slides in under it; where they meet it hits the
+    // water with a splash, and from then on it is underwater: bluer, dimmer, trailing bubbles.
     const sp2 = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / sp2, uy = b.vy / sp2;
-    ctx.fillStyle = `rgba(200,235,255,${0.5 - dep * 0.25})`;
-    for (let i = 1; i <= 5; i++) { const d = i * 9 * S * sc, wob = Math.sin(time * 20 + i * 2.1 + b.x * 0.05) * 2.5 * S; ell(b.x - ux * d - uy * wob, b.y - uy * d + ux * wob, (2.2 - i * 0.3) * S * sc, (2.2 - i * 0.3) * S * sc); ctx.fill(); }
-    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(a); ctx.globalAlpha = 1 - dep * 0.35;
+    const tr = (4 - b.life) * 760 * S, D = Math.min(W, H) * 0.6;           // how far it has come
+    const dep = clamp(tr / D, 0, 1), sc = 1.8 - 1.3 * Math.sqrt(dep);      // 1.8x at the gun .. 0.5x deep down
+    const air = 1 - clamp(tr / (D * 0.32), 0, 1);                          // 1 at the muzzle .. 0 at the water
+    const a = Math.atan2(b.vy, b.vx), len = (14 + b.lvl * 2) * S * sc, wd = (5 + b.lvl * 0.8) * S * sc;
+    const fresh = b.bounces === (settings.bounce ? 3 : 0);
+    if (air > 0) {
+      // streak from the muzzle: wide at the gun, thin at the round, like a line going down into the picture
+      if (fresh) {
+        const sx = b.x - ux * tr, sy = b.y - uy * tr, nx = -uy, ny = ux, w0 = (9 + b.lvl) * S * air, w1 = wd * 0.35;
+        const g = ctx.createLinearGradient(sx, sy, b.x, b.y); g.addColorStop(0, `rgba(255,245,210,${0.5 * air})`); g.addColorStop(1, 'rgba(255,245,210,.05)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(sx + nx * w0, sy + ny * w0); ctx.lineTo(b.x + nx * w1, b.y + ny * w1); ctx.lineTo(b.x - nx * w1, b.y - ny * w1); ctx.lineTo(sx - nx * w0, sy - ny * w0); ctx.closePath(); ctx.fill();
+      }
+      // its shadow on the water, far off while high, closing in as it drops
+      const so = air * 60 * S;
+      ctx.save(); ctx.translate(b.x + so * 0.55, b.y + so); ctx.rotate(a); ctx.fillStyle = `rgba(0,6,18,${0.45 - air * 0.25})`;
+      const sl = (14 + b.lvl * 2) * S * 0.6, sw = (5 + b.lvl * 0.8) * S * 0.6; rr(-sl / 2, -sw / 2, sl, sw, sw / 2); ctx.fill(); ctx.restore();
+    } else if (!b.wet) { b.wet = true; if (chips.length < 60) chips.push({x: b.x, y: b.y, t0: time, c: b.seat.color, splash: true}); }
+    if (b.wet) { // bubbles behind it underwater
+      ctx.fillStyle = `rgba(200,235,255,${0.5 - dep * 0.25})`;
+      for (let i = 1; i <= 5; i++) { const d = i * 9 * S * sc, wob = Math.sin(time * 20 + i * 2.1 + b.x * 0.05) * 2.5 * S; ell(b.x - ux * d - uy * wob, b.y - uy * d + ux * wob, (2.2 - i * 0.3) * S * sc, (2.2 - i * 0.3) * S * sc); ctx.fill(); }
+    }
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(a); ctx.globalAlpha = b.wet ? 1 - dep * 0.35 : 1;
     ctx.shadowColor = b.seat.color; ctx.shadowBlur = 10 * S * sc;
     ctx.fillStyle = b.seat.color; rr(-len / 2, -wd / 2, len, wd, wd / 2); ctx.fill();
     ctx.shadowBlur = 0; ctx.fillStyle = '#fff'; rr(-len / 4, -wd / 5, len / 2, wd / 2.5, wd / 5); ctx.fill();
-    if (dep > 0) { ctx.fillStyle = `rgba(10,50,100,${dep * 0.5})`; rr(-len / 2, -wd / 2, len, wd, wd / 2); ctx.fill(); }
+    if (b.wet) { ctx.fillStyle = `rgba(10,50,100,${0.2 + dep * 0.4})`; rr(-len / 2, -wd / 2, len, wd, wd / 2); ctx.fill(); }
     ctx.restore();
   }
   ctx.restore(); // end of the shaken view: seats and text stay still
