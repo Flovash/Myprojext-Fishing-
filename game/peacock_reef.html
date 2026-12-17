@@ -305,6 +305,7 @@ try {
     if (!(saved.rev >= 4)) { saved.envTest = true; saved.rev = 4; }
     if (!(saved.rev >= 5)) { saved.pool = 1; saved.rev = 5; } // open in the 20 m deep pool
     if (!(saved.rev >= 6)) { if (saved.phys) delete saved.phys.ortho; saved.rev = 6; }
+    if (!(saved.rev >= 9)) { if (saved.phys) { delete saved.phys.run; delete saved.phys.resist; } saved.rev = 9; } // longer straight run, less resistance
     if (!(saved.rev >= 8)) { if (saved.phys) delete saved.phys.line; saved.rev = 8; } // targets now have layouts (tmode)
     if (!(saved.rev >= 7)) { if (saved.phys) { delete saved.phys.steepCut; delete saved.phys.hdrag; delete saved.phys.drag; } saved.rev = 7; } // new water model: straight run, then sink // straight-down camera becomes the default
     settings = Object.assign(settings, saved);
@@ -443,7 +444,7 @@ const V_AIR = 12.3, TAU_W = 0.28, SINK_V = 5;
 // wall rebound, round size and bubble density. Drawing and feel only.
 // air: muzzle speed (m/s); keep: share of speed kept going into the water; drag: seconds for the water to take ~63% of
 // its speed; sink: settling speed after it hits something; zeroG: no gravity and no drag (pure geometry check)
-const PHYS_DEF = {steepFrom: 60, steepCut: 0, air: 30, keep: 0.8, drag: 2, run: 3, mass: 0.05, resist: 1, grav: 9.8, buoy: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, tmode: 'line', heat: 0, heatSeat: 0, worldW: 18.2, dieTurn: true}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
+const PHYS_DEF = {steepFrom: 60, steepCut: 0, air: 30, keep: 0.8, drag: 2, run: 6, mass: 0.05, resist: 0.5, grav: 9.8, buoy: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, tmode: 'line', heat: 0, heatSeat: 0, worldW: 18.2, dieTurn: true}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
 let PHC = null; const phys = () => PHC || (PHC = Object.assign({}, PHYS_DEF, settings.phys || {}));
 let bubs = []; const BUB_LIFE = 1.4; // bubbles: world particles rising to the surface, gone within 1.4 s
 // RANGE TEST (test mode): targets hanging in the water, each with its own XYZ spot and a 0.75 m ball to hit. Layouts:
