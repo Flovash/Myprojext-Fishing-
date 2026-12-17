@@ -300,6 +300,7 @@ try {
     if (!(saved.rev >= 3)) { saved.bounce = false; saved.rev = 3; }
     // rev 4: the owner is sizing the guns and rounds, so start in the bare test mode (untick it in Settings for fish)
     if (!(saved.rev >= 4)) { saved.envTest = true; saved.rev = 4; }
+    if (!(saved.rev >= 5)) { saved.pool = 1; saved.rev = 5; } // open in the 20 m deep pool
     settings = Object.assign(settings, saved);
   }
 } catch (e) {}
@@ -420,7 +421,7 @@ const TRENCH_X = y => W * 0.83 + Math.sin(y * 0.007 + 0.5) * W * 0.022 + Math.si
 const TRENCH_W = y => W * 0.045 + Math.sin(y * 0.015) * 6 * S;
 const FLOOR_K = [0, 1, 2].map(() => CAM_H / (CAM_H + SAND_D / 1.33));
 function setPool(i) { const P = POOLS[i] || POOLS[0]; CAM_H = P.cam; SAND_D = P.depth; FLOOR_K.fill(CAM_H / (CAM_H + SAND_D / 1.33)); poolIdx = POOLS.indexOf(P); }
-let poolIdx = 0; setPool(settings.pool | 0); // the pool last chosen // how big the sand looks from the camera: same math as the rounds (about 0.48) // one flat sand floor; how big it looks from above (deeper = smaller, toward the centre)
+let poolIdx = 0; setPool(settings.pool ?? 1); // the pool last chosen // how big the sand looks from the camera: same math as the rounds (about 0.48) // one flat sand floor; how big it looks from above (deeper = smaller, toward the centre)
 const floorAt = (x, y, k) => [W / 2 + (x - W / 2) * k, H / 2 + (y - H / 2) * k];
 function floorDepth(x, y) { return 0; } // all sand, one depth (the shelves and trench are kept in git history: commit 28b7221)
 function drawBackground() {
@@ -2453,9 +2454,13 @@ function drawFish(f) {
 function drawMachineGun(s, lvl, rec) {
   // Like a crane arm: the gun pivots on its mount, so as the barrel tips DOWN into the water the back end (receiver,
   // grips, ammo box) swings UP toward us and looks bigger, while the barrel points away and looks shorter.
-  const tilt = clamp(((s.angVis ?? gunAng(s)) - 25) / 63, 0, 1), rk = 1 + 0.38 * tilt;
-  ctx.save(); ctx.scale(rk, rk);
-  const u = S, tip = -barrelLen(s, lvl) * u / rk, b = rec; // the muzzle stays where the round comes out // b: recoil pushes the gun back toward the player
+  // Seen by the camera above: the gun pivots on its mount, so tipping the barrel DOWN lifts the back end UP toward the
+  // camera (bigger) and drops the muzzle away from it (smaller and slimmer); swinging it flatter does the opposite.
+  // Each end's size is camera height / (camera height - its height), with the camera close enough to show it.
+  const pitch = Math.sin((s.angVis ?? gunAng(s)) * PI / 180), CAMG = 1.2;
+  const rk = CAMG / (CAMG - 0.42 * pitch) / (CAMG / (CAMG - 0.42 * 0.45)), fk = CAMG / (CAMG + 1.0 * pitch) / (CAMG / (CAMG + 0.45)); // back and muzzle size, 1 at about 27 degrees
+  ctx.save(); ctx.scale(rk, rk); // the back end (ammo box, shield, receiver, grips)
+  const u = S, tip = -barrelLen(s, lvl) * u, b = rec; // the muzzle stays where the round comes out // b: recoil pushes the gun back toward the player
   const metal = (x0, x1, c0, c1, c2) => { const g = ctx.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, c0); g.addColorStop(0.45, c1); g.addColorStop(1, c2); return g; };
   // ammo box and feed belt (left side)
   ctx.fillStyle = metal(-24 * u, -12 * u, '#3f4d24', '#7d8f4a', '#2e3a1a'); rr(-24 * u, -8 * u + b * 0.3, 12 * u, 17 * u, 1.5 * u); ctx.fill();
@@ -2477,9 +2482,10 @@ function drawMachineGun(s, lvl, rec) {
   ctx.fillStyle = '#9aa3ab'; rr(7 * u, -6 * u + b, 4 * u, 2.4 * u, 1 * u); ctx.fill();
   for (const sg of [-1, 1]) { ctx.fillStyle = '#2a2420'; rr(sg * 5 * u - 1.8 * u, 10 * u + b, 3.6 * u, 7 * u, 1.6 * u); ctx.fill(); }
   ctx.fillStyle = s.color; rr(-7 * u, 7 * u + b, 14 * u, 2 * u, 0.6 * u); ctx.fill(); // player's colour on the grips
+  ctx.restore(); // the barrel is drawn at its own size: from the back end's size down to the muzzle's
   // barrel jacket, bare barrel and muzzle brake, angled DOWN into the trench: seen from above they narrow and darken
   // toward the muzzle (it is further from us). The muzzle still sits where shoot() spawns the bullet.
-  const jy0 = -14 * u, jy1 = jy0 + (tip + 14 * u) * 0.55, tp = y => 1 - (0.12 + 0.5 * clamp(((s.angVis ?? gunAng(s)) - 30) / 60, 0, 1)) * clamp((y - jy0) / (tip - jy0), 0, 1);
+  const jy0 = -14 * u, jy1 = jy0 + (tip + 14 * u) * 0.55, tp = y => { const f = clamp((y - jy0) / (tip - jy0), 0, 1); return rk + (fk - rk) * f; };
   const trap = (y0, y1, w0, w1) => { ctx.beginPath(); ctx.moveTo(-w0 * tp(y0), y0 + b); ctx.lineTo(w0 * tp(y0), y0 + b); ctx.lineTo(w1 * tp(y1), y1 + b); ctx.lineTo(-w1 * tp(y1), y1 + b); ctx.closePath(); };
   ctx.fillStyle = metal(-4.6 * u, 4.6 * u, '#24292e', '#7b858e', '#1c2024'); trap(jy0, jy1, 4.6 * u, 4.6 * u); ctx.fill();
   ctx.fillStyle = '#07090b'; for (let y = jy0 - 3 * u; y > jy1 + 2 * u; y -= 3.6 * u) for (const x of [-2 * u, 2 * u]) { ell(x * tp(y), y + b, 1 * u * tp(y), 1.2 * u * tp(y)); ctx.fill(); }
@@ -2504,7 +2510,6 @@ function drawMachineGun(s, lvl, rec) {
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = `rgba(160,165,180,${0.3 * k})`; ell(5 * u, y - fr * 0.9, fr * 0.7, fr * 0.5); ctx.fill();
   }
-  ctx.restore();
 }
 function drawSeat(s) {
   const pw = s.plateW, ph = 42 * S, P = pivotDist();
