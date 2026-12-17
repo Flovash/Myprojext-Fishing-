@@ -116,6 +116,7 @@ select{background:#10152b;border:1px solid var(--line);border-radius:8px;padding
         <div class="field check"><input id="sMusic" type="checkbox"><label for="sMusic">Music</label></div>
         <div class="field check"><input id="sBounce" type="checkbox"><label for="sBounce">Bullets bounce off walls (off: they sink to the sand)</label></div>
         <div class="field check"><input id="sPanel" type="checkbox"><label for="sPanel">Show bank panel</label></div>
+        <div class="field check"><input id="sEnvTest" type="checkbox"><label for="sEnvTest">Environment test: no fish, free shots, depth labels and shot rings (also: add ?test to the address)</label></div>
       </div>
       <h3>Seats and credits</h3>
       <p class="hint">On Auto, seat 1 uses the first controller, seat 2 the second, and so on. Seats 1 to 3 also take the keyboard, and seat 1 takes the mouse or touch. Add puts credits on that seat. During play, number keys 1 to 0 do the same for seats 1 to 10.</p>
@@ -286,7 +287,7 @@ const DIFF = {easy: 1.02, normal: 1.0, hard: 0.97};
 const TARGET = {easy: 0.995, normal: 0.975, hard: 0.945};
 
 // ================= SETTINGS =================
-const DEFAULTS = {players: 6, addAmount: 1000, diff: 'normal', density: 'normal', speed: 'normal', boss: 1, fire: 6, volume: 0.6, sound: true, music: true, bounce: false, panel: false, dive: 0.5, seatInput: Array(10).fill('auto'), rev: 3};
+const DEFAULTS = {players: 6, addAmount: 1000, diff: 'normal', density: 'normal', speed: 'normal', boss: 1, fire: 6, volume: 0.6, sound: true, music: true, bounce: false, panel: false, envTest: false, dive: 0.5, seatInput: Array(10).fill('auto'), rev: 3};
 let settings = structuredClone(DEFAULTS);
 try {
   // the trench game keeps its own settings, so the saved Japanese versions (which use peacockreef.v2) are never changed;
@@ -371,6 +372,7 @@ const AIR_MUL = 1.3, WATER_MUL0 = 0.8, WATER_MUL1 = 0.55;
 // TURRET LEVELS, per seat: 0 low (shots skim out wide and go the full distance), 1 mid, 2 high (shots drop almost
 // straight down, sink deep and land close). Each round keeps the angle and range of the turret it was fired from.
 const TLV_NAME = ['Low · wide', 'Mid', 'High · straight down'], TLV_DIVE = [0.08, 0.5, 0.95], TLV_RANGE = [3040, 1400, 560];
+const envTest = () => !!settings.envTest || /[?&]test\b/.test(location.search); // empty sea for building the scene
 const turretLevel = s => s.tlv ?? (s.isBot ? 0 : 1);
 const bulletAirDist = b => Math.min(W, H) * 0.6 * (0.55 - 0.5 * b.dive);
 // a round that stops (end of range, or reaching the cliffs at the edge) sinks onto the sand where it is: thud, puff, dent
@@ -923,7 +925,7 @@ function seatPay(seat, n, kind) { if (!seats.includes(seat) || !(n > 0)) return;
 
 // ================= GUN =================
 function shoot(s) {
-  const free = !running;
+  const free = !running || envTest(); // test mode shots cost nothing
   if (!free && s.points <= 0) return;
   if (bullets.filter(b => b.seat === s).length >= 72) return; // rounds are slower underwater, so more are out at once
   const bet = free ? 0 : Math.min(s.bet, s.points);
@@ -2064,6 +2066,7 @@ function botControl(s, dt, inp) {
 // ================= UPDATE =================
 function update(dt) {
   time += dt;
+  if (envTest()) { if (fish.length) fish.length = 0; for (const s of seats) s.lock = null; } // test mode: an empty sea
   const pads = getPads();
   for (const s of seats) {
     const inp = readInput(s, pads), src = settings.seatInput[s.i] || 'auto';
@@ -2906,7 +2909,26 @@ function drawScene() {
     ctx.font = `800 ${sz * 0.42}px "Zen Kaku Gothic New", system-ui, sans-serif`; ctx.lineWidth = 5 * S; ctx.strokeText(banner.sub, 0, sz * 0.8);
     ctx.fillStyle = '#fff'; ctx.fillText(banner.sub, 0, sz * 0.8); ctx.restore();
   }
+  if (envTest()) drawEnvTest();
   if (settings.panel) drawPanel();
+}
+// test mode overlay: names and depths of the sea-floor sections, and for each player's turret where its shots hit the
+// water (inner ring) and where they land on the sand (outer ring)
+function drawEnvTest() {
+  ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `800 ${14 * S}px "Zen Kaku Gothic New", sans-serif`;
+  const y = H / 2, lab = [['SHALLOW SHELF', '≈ 5 m', (SHELF1(y)) / 2], ['LOWER SHELF', '≈ 20 m', (SHELF1(y) + SHELF2(y)) / 2], ['DEEP SHELF', '≈ 60 m', (SHELF2(y) + TRENCH_X(y) - TRENCH_W(y)) / 2], ['TRENCH', 'bottomless', TRENCH_X(y)]];
+  for (const [n, d, x] of lab) { ctx.lineWidth = 4 * S; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(n, x, y - 9 * S); ctx.strokeText(d, x, y + 9 * S); ctx.fillStyle = '#fff'; ctx.fillText(n, x, y - 9 * S); ctx.fillStyle = '#bfefff'; ctx.fillText(d, x, y + 9 * S); }
+  ctx.setLineDash([6 * S, 6 * S]); ctx.lineWidth = 1.5 * S;
+  for (const s of seats) {
+    if (s.isBot || s.mode !== 'gun' || (settings.seatInput[s.i] || 'auto') === 'none') continue;
+    const tl = turretLevel(s), p = pivot(s), bl = (40 + Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet)))) * 4) * S * (1 + tl * 0.14);
+    const airD = bulletAirDist({dive: TLV_DIVE[tl]}), rng = TLV_RANGE[tl] * S;
+    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.beginPath(); ctx.arc(p.x, p.y, bl + airD, s.normal - MAX_OFF, s.normal + MAX_OFF); ctx.stroke();
+    ctx.strokeStyle = s.color; ctx.beginPath(); ctx.arc(p.x, p.y, bl + rng, s.normal - MAX_OFF, s.normal + MAX_OFF); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.font = `700 ${12 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.fillText('ENVIRONMENT TEST · no fish · free shots · white ring: hits the water · coloured ring: lands on the sand', W / 2, 62 * S);
+  ctx.restore();
 }
 function drawPanel() {
   const x = 12, y = 60 * S + 12, lh = 16, lines = [];
@@ -2987,6 +3009,7 @@ bind('#sVolume', 'volume', Number, applyVolume);
 bind('#sMusic', 'music', Boolean);
 bind('#sBounce', 'bounce', Boolean);
 bind('#sPanel', 'panel', Boolean);
+bind('#sEnvTest', 'envTest', Boolean, () => { fish.length = 0; });
 function renderSeatList() {
   const list = $('#seatList'); list.innerHTML = '';
   seats.forEach(s => {
