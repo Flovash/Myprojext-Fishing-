@@ -2,6 +2,7 @@
 
 Newest first. One dated line per change, and say who made it (Claude Code, chat Claude, or you).
 
+- 2026-12-17 (Claude Code, owner's request): Clear water with the sand showing. 20 m sand is now sand with a light turquoise cast (was blue), water fog much weaker (1 - e^(-z/45): ~35% at 20 m instead of ~80%), the surface sheet fainter. To keep the 3D in clear water: moving caustics, the net of sunlight the waves focus onto the sand, drawn soft at quarter size, smaller when the sand is deeper; plus the existing size, shadow and side-view depth cues. ~20 fps while firing in the test browser (was ~26).
 - 2026-12-17 (Claude Code, owner's request): The 'snake' was the bubble trails: every round left a line of bubbles that lasted up to 12 s, so turning while firing drew long curving lines. Bubbles now last 1.4 s and fade, are let go every 0.9 m instead of 0.3 m, and wobble less; the splash burst stays. The rounds themselves were already straight.
 - 2026-12-17 (Claude Code, owner's request): Walls removed from the physics too (open water): rounds no longer stop and sink at the screen edge, they carry on and are dropped once they leave the view; the preview follows them out. Ticking Tiled walls brings back the pool with its walls in both the drawing and the physics.
 - 2026-12-17 (Claude Code, owner's request): With walls off there is no box at all: the sand floor fills the whole view like open water (perspective camera kept for the rounds; the rim still stops rounds, unseen). Tiled walls in the Physics panel bring the pool box back.

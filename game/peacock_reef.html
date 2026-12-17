@@ -378,13 +378,13 @@ const AIR_MUL = 1.3, WATER_MUL0 = 0.8, WATER_MUL1 = 0.55;
 // in the air at height y: CAM_H / (CAM_H - y); under water at depth z: CAM_H / (CAM_H + z / 1.33) (water makes depth look shallower)
 // two pools to compare (press V in test mode): a 5 m pond seen from 14 m up, or 20 m of water seen from 56 m up
 // (a drone's view). Both give the same pond shape on screen; the deep one shows its depth by colour and steeper shots.
-const POOLS = [{name: '5 m pond', cam: 14, depth: 5, sand: ['#bcc9a4', '#a3b592']}, {name: '20 m deep', cam: 30, depth: 20, sand: ['#4d8088', '#3a6772']}];
+const POOLS = [{name: '5 m pond', cam: 14, depth: 5, sand: ['#bcc9a4', '#a3b592']}, {name: '20 m deep', cam: 30, depth: 20, sand: ['#c9d8bd', '#a9c2ab']}];
 let CAM_H = 14, SAND_D = 5; const TLV_H = [1.5, 2.5, 3.5, 5]; // turret heights above the water, levels 1-4 (a standing player's gun is about 1.5 m up)
 // how far toward the floor something at depth z sits, 0 at the surface .. 1 on the sand, in the same camera math;
 // the camera's slow drift moves each depth by this much of the floor's movement (parallax: deeper moves more)
 // how much the water has swallowed the light from something z metres down (real water: about 1 - e^(-z/12));
 // 5 m: about a third, 20 m: about four fifths
-const waterFog = z => 1 - Math.exp(-Math.max(0, z) / 12);
+const waterFog = z => 1 - Math.exp(-Math.max(0, z) / 45); // clear water: things deep down stay visible
 const zFrac = z => (1 - CAM_H / (CAM_H + Math.max(0, z) / 1.33)) / (1 - CAM_H / (CAM_H + SAND_D / 1.33));
 let deepCam = {x: 0, y: 0}; // the floor's drift this frame, used for the test-mode walls, rounds and shadows
 const TLV_NAME = ['1 · low', '2', '3', '4 · tower'], TLV_DIVE = [0.3, 0.45, 0.6, 0.75], TLV_RANGE = [1400, 1400, 1400, 1400];
@@ -3047,6 +3047,7 @@ function drawScene() {
   } else ctx.drawImage(bed, px(-m + cam.x), px(-m + cam.y), bgBed.width / DPR, bgBed.height / DPR);
   const bare = envTest(); // test mode: only the sea floor, the guns and the rounds
   deepCam = bare ? cam : {x: 0, y: 0};
+  if (bare) drawCaustics(); // light on the sand
   if (bare && !phys().ortho) drawEnvWalls(); // walls behind everything in the water (edge-on, so unseen, from straight down)
   physPanel();
   if (!bare) drawPondLight(cam);
@@ -3273,14 +3274,36 @@ function drawEnvWalls() {
 }
 // The water surface (0 m) is one sheet across the whole pool opening, rim to rim, over the walls as well as the
 // floor: a faint moving sheen you see everything through, and a bright waterline where it meets the walls.
-let surfTile = null;
+let surfTile = null, causticTile = null;
+// CAUSTICS: the dancing net of sunlight the waves focus onto the sand - in clear water the clearest sign that the
+// bottom is far down under moving water. Built once (a seamless cell pattern), then drifted slowly.
+function drawCaustics() {
+  if (!causticTile) {
+    const T = 256, c = document.createElement('canvas'); c.width = c.height = T; const g = c.getContext('2d'), img = g.createImageData(T, T), pts = [];
+    for (let i = 0; i < 22; i++) pts.push([pondHash(i * 7.7 + 3) * T, pondHash(i * 3.3 + 9) * T]);
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+      let d1 = 1e9, d2 = 1e9;
+      for (const [px, py] of pts) for (let ox = -T; ox <= T; ox += T) for (let oy = -T; oy <= T; oy += T) { const d = Math.hypot(x - px - ox, y - py - oy); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+      const v = Math.max(0, 1 - (d2 - d1) / 9), a = v * v * v * 0.6, i4 = (y * T + x) * 4;
+      img.data[i4] = 255; img.data[i4 + 1] = 252; img.data[i4 + 2] = 225; img.data[i4 + 3] = a * 255;
+    }
+    g.putImageData(img, 0, 0); causticTile = c; causticTile.pat = ctx.createPattern(c, 'repeat');
+  }
+  // drawn small (a quarter size) and stretched up: soft like real caustics, and cheap
+  const Q = 4, cw = Math.ceil(W / Q), ch = Math.ceil(H / Q);
+  if (!causticTile.cv || causticTile.cv.width !== cw || causticTile.cv.height !== ch) { causticTile.cv = document.createElement('canvas'); causticTile.cv.width = cw; causticTile.cv.height = ch; causticTile.cx = causticTile.cv.getContext('2d'); causticTile.p2 = causticTile.cx.createPattern(causticTile, 'repeat'); }
+  const cx2 = causticTile.cx, p = causticTile.p2, sc = (1.9 * S * FLOOR_K[0] + 0.15 * Math.sin(time * 0.7) * S) / Q; // smaller when the sand is deeper
+  p.setTransform(new DOMMatrix([sc, 0.06 * Math.sin(time * 0.5) / Q, -0.06 * Math.sin(time * 0.6) / Q, sc * 1.1, time * 6 * S / Q, time * 3.5 * S / Q]));
+  if (!(time - (causticTile.t || -1) < 0.05)) { causticTile.t = time; cx2.clearRect(0, 0, cw, ch); cx2.fillStyle = p; cx2.fillRect(0, 0, cw, ch); } // refreshed 20 times a second (slow light)
+  ctx.save(); ctx.globalAlpha = 0.35; ctx.imageSmoothingEnabled = true; ctx.drawImage(causticTile.cv, 0, 0, W, H); ctx.restore();
+}
 function drawWaterSurface() {
   if (!surfTile) {
     const T = 256; surfTile = document.createElement('canvas'); surfTile.width = surfTile.height = T; const g = surfTile.getContext('2d');
-    g.fillStyle = 'rgba(170,215,230,.07)'; g.fillRect(0, 0, T, T); g.lineCap = 'round'; // the sheet itself, baked in
+    g.fillStyle = 'rgba(170,215,230,.03)'; g.fillRect(0, 0, T, T); g.lineCap = 'round'; // the sheet itself, baked in
     for (let i = 0; i < 26; i++) {
       const x0 = pondHash(i * 3.1) * T, y0 = pondHash(i * 5.7 + 1) * T, len = 30 + pondHash(i * 7.3) * 50, lite = i % 3 !== 0;
-      g.strokeStyle = lite ? 'rgba(235,250,255,.20)' : 'rgba(0,35,55,.12)'; g.lineWidth = lite ? 1.6 : 2.2;
+      g.strokeStyle = lite ? 'rgba(235,250,255,.10)' : 'rgba(0,35,55,.05)'; g.lineWidth = lite ? 1.4 : 1.8; // clear water: a faint surface
       for (const ox of [-T, 0, T]) for (const oy of [-T, 0, T]) { g.beginPath(); for (let t = 0; t <= 1.001; t += 0.1) { const x = x0 + ox + t * len, y = y0 + oy + Math.sin(t * PI * 2) * 3; t ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
     }
     surfTile.pat = ctx.createPattern(surfTile, 'repeat');
