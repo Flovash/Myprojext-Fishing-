@@ -2728,12 +2728,13 @@ function drawScene() {
   // a short shake on bombs and big catches (drawn view only; the game counts nothing differently)
   const sh = Math.max(0, shakeUntil - time); ctx.save();
   if (sh > 0) ctx.translate(Math.sin(time * 87) * sh * 22 * S, Math.cos(time * 71) * sh * 18 * S);
-  ctx.drawImage(bgBed, px(-m + cam.x), px(-m + cam.y), bgBed.width / DPR, bgBed.height / DPR);
+  const bed = envTest() && envEnsure() ? envCache.bed : bgBed; // test mode: the sand with its measuring marks baked in
+  ctx.drawImage(bed, px(-m + cam.x), px(-m + cam.y), bgBed.width / DPR, bgBed.height / DPR);
   const bare = envTest(); // test mode: only the sea floor, the guns and the rounds
   deepCam = bare ? cam : {x: 0, y: 0};
   if (!bare) drawPondLight(cam);
   for (const f of fish) drawFishShadow(f, cam);
-  ctx.drawImage(bg, 0, 0, W, H);
+  if (!bare) ctx.drawImage(bg, 0, 0, W, H);
   if (season.def.tint) { ctx.fillStyle = season.def.tint; ctx.fillRect(0, 0, W, H); }
   if (director.scene && director.scene.dark) { const k = clamp(Math.min(director.sceneT, director.sceneDur - director.sceneT) / 3, 0, 1); ctx.fillStyle = `rgba(0,8,20,${0.45 * k})`; ctx.fillRect(0, 0, W, H); }
   for (const bb of bobbers) drawBobber(bb);
@@ -2831,7 +2832,7 @@ function drawScene() {
       const hgt = clamp((SAND_D - (b.zm ?? 0)) / (SAND_D + TLV_H[2]), 0, 1), so = hgt * 70 * S, sz = 1 + hgt * 1.6;
       const sxs = b.x + deepCam.x + so * 0.7, sys = b.y + deepCam.y + so, sl = (14 + b.lvl * 2) * S * 0.45 * sz, sw = (5 + b.lvl * 0.8) * S * 0.6 * sz;
       ctx.save(); ctx.translate(sxs, sys); ctx.rotate(a); ctx.fillStyle = `rgba(40,30,15,${0.5 - hgt * 0.38})`;
-      if (hgt > 0.15) { ctx.filter = `blur(${(hgt * 4).toFixed(1)}px)`; } rr(-sl / 2, -sw / 2, sl, sw, sw / 2); ctx.fill(); ctx.filter = 'none'; ctx.restore();
+      rr(-sl / 2, -sw / 2, sl, sw, sw / 2); ctx.fill(); if (hgt > 0.15) { const f2 = 1 + hgt * 0.8; ctx.globalAlpha = 0.5; rr(-sl * f2 / 2, -sw * f2 / 2, sl * f2, sw * f2, sw * f2 / 2); ctx.fill(); } ctx.restore(); // soft edge from a second, larger faint layer (a blur filter per round was too slow)
     }
     if (b.wet) {
       // leave bubbles in the water every few pixels
@@ -2888,7 +2889,53 @@ function drawScene() {
 // test mode overlay: names and depths of the sea-floor sections, and for each player's turret where its shots hit the
 // water (inner ring) and where they land on the sand (outer ring)
 const PX_M = 80; // test scale: 80 px (times S) = 1 metre
+const envCache = {bed: null, walls: [], key: ''};
+let envLayer = 'walls';
+function envWallGeom() {
+  const kf = FLOOR_K[0], bx = W * (1 - kf) / 2, by = H * (1 - kf) / 2;
+  return {bx, by, walls: [ // trapezoid (outer a, outer b, inner b, inner a) and its bounding box
+    {pts: [[0, 0], [W, 0], [W - bx, by], [bx, by]], box: [0, 0, W, by]},       // far (top)
+    {pts: [[0, H], [W, H], [W - bx, H - by], [bx, H - by]], box: [0, H - by, W, by]}, // near (bottom)
+    {pts: [[0, 0], [0, H], [bx, H - by], [bx, by]], box: [0, 0, bx, H]},       // left
+    {pts: [[W, 0], [W, H], [W - bx, H - by], [W - bx, by]], box: [W - bx, 0, bx, H]} // right
+  ]};
+}
+function envEnsure() {
+  // Build the measuring pool ONCE (again only if the screen, gun or turret level changes):
+  //  - the sand bed with the floor marks, rings and range arcs baked in (it slides with the floor's drift),
+  //  - each wall as its own small picture (skewed every frame so the rim stays put and the floor edge follows).
+  const s = seats[0]; if (!s || !bgBed) return false;
+  const p = pivot(s), key = [W, H, DPR, Math.round(p.x), Math.round(p.y), bgBed.width].join();
+  if (envCache.key === key) return true;
+  const keep = ctx, keepCam = deepCam; deepCam = {x: 0, y: 0};
+  const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.round(w * DPR); c.height = Math.round(h * DPR); return c; };
+  try {
+    const full = mk(W, H), g = envWallGeom();
+    for (const layer of ['walls', 'floor']) {
+      ctx = full.getContext('2d'); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+      envLayer = layer; drawEnvTestBody();
+      if (layer === 'walls') envCache.walls = g.walls.map(w => {
+        const [x0, y0, bw, bh] = w.box, c = mk(bw, bh), cx2 = c.getContext('2d'); cx2.setTransform(DPR, 0, 0, DPR, -x0 * DPR, -y0 * DPR);
+        cx2.beginPath(); w.pts.forEach(([x, y], n) => n ? cx2.lineTo(x, y) : cx2.moveTo(x, y)); cx2.closePath(); cx2.clip();
+        cx2.setTransform(1, 0, 0, 1, 0, 0); cx2.drawImage(full, -x0 * DPR, -y0 * DPR); return c;
+      });
+      else { const m = 36 * S, bed = document.createElement('canvas'); bed.width = bgBed.width; bed.height = bgBed.height; const bc = bed.getContext('2d'); bc.drawImage(bgBed, 0, 0); bc.drawImage(full, Math.round(m * DPR), Math.round(m * DPR)); envCache.bed = bed; }
+    }
+  } finally { ctx = keep; deepCam = keepCam; }
+  envCache.key = key; return true;
+}
 function drawEnvTest() {
+  const s = seats[0]; if (!s || !envEnsure()) return;
+  const dx = deepCam.x, dy = deepCam.y, {bx, by, walls} = envWallGeom();
+  const sy = (by + dy) / by, sy2 = (by - dy) / by, sx = (bx + dx) / bx, sx2 = (bx - dx) / bx;
+  const M = [[1, 0, dx / by, sy, 0, 0], [1, 0, -dx / by, sy2, dx * H / by, H * (1 - sy2)], [sx, dy / bx, 0, 1, 0, 0], [sx2, -dy / bx, 0, 1, W * (1 - sx2), dy * W / bx]];
+  ctx.save(); ctx.translate(dx, dy); envLayer = 'live'; drawEnvTestBody(); ctx.restore(); // range arcs and readout, on the sand
+  walls.forEach((w, i) => { const [x0, y0, bw, bh] = w.box; ctx.save(); ctx.transform(...M[i]); ctx.drawImage(envCache.walls[i], x0, y0, bw, bh); ctx.restore(); });
+  // live: your newest round's height / depth, written next to it
+  const nb = bullets.filter(q => q.seat === s && q.zm != null).pop();
+  if (nb) { const zf = zFrac(nb.zm), x = nb.x + dx * zf + 14 * S, y = nb.y + dy * zf; ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; const t = nb.zm < 0 ? `${(-nb.zm).toFixed(1)} m above water` : `${nb.zm.toFixed(1)} m deep`; ctx.lineWidth = 3 * S; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(t, x, y); ctx.fillStyle = nb.zm < 0 ? '#fff' : '#9fdcff'; ctx.fillText(t, x, y); ctx.restore(); }
+}
+function drawEnvTestBody() {
   // ONE GUN (P1) and a measuring box: the sand walls are covered by rulers in metres measured from the gun,
   // and metre rings round the gun, so you can read exactly where a shot goes in and where it lands
   const s = seats[0]; if (!s) return;
@@ -2899,7 +2946,7 @@ function drawEnvTest() {
   // (kz: how big something at depth z looks), the light fades with depth, one side is sunlit and the other in
   // shade, the coping throws a shadow on the top of the walls, and the corner where wall meets floor is dark.
   const kz = z => 1 - (1 - kf) * (1 - CAM_H / (CAM_H + z / 1.33)) / (1 - CAM_H / (CAM_H + SAND_D / 1.33));
-  {
+  if (envLayer === 'walls') {
     const cm = deepCam, fx0 = bx + cm.x, fy0 = by + cm.y, fx1 = W - bx + cm.x, fy1 = H - by + cm.y; // the floor's edge drifts with the floor
     const walls = [ // corners (outer a, outer b, inner b, inner a), how lit it is, which way is "down" the wall
       {p: [[0, 0], [W, 0], [fx1, fy0], [fx0, fy0]], lit: 0.85, d: [0, 1]},   // top wall (faces the light)
@@ -2942,21 +2989,17 @@ function drawEnvTest() {
     }
     // corner seams: darker in the shaded corners
     for (const [x, y, x2, y2] of [[0, 0, fx0, fy0], [W, 0, fx1, fy0], [0, H, fx0, fy1], [W, H, fx1, fy1]]) { const g2 = ctx.createLinearGradient(x, y, x2, y2); g2.addColorStop(0, 'rgba(10,40,80,.25)'); g2.addColorStop(1, 'rgba(0,10,30,.7)'); ctx.strokeStyle = g2; ctx.lineWidth = 2 * S; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.stroke(); }
-    // the floor in the walls' shadow: a soft dark band along its edge (stronger under the shaded right wall)
-    for (const [x, y, w2, h2, gx0, gy0, gx1, gy1, al] of [[fx0, fy0, fx1 - fx0, 30 * S, 0, fy0, 0, fy0 + 30 * S, 0.3], [fx0, fy1 - 30 * S, fx1 - fx0, 30 * S, 0, fy1, 0, fy1 - 30 * S, 0.3], [fx0, fy0, 30 * S, fy1 - fy0, fx0, 0, fx0 + 30 * S, 0, 0.2], [fx1 - 45 * S, fy0, 45 * S, fy1 - fy0, fx1, 0, fx1 - 45 * S, 0, 0.45]]) {
-      const g3 = ctx.createLinearGradient(gx0, gy0, gx1, gy1); g3.addColorStop(0, `rgba(30,25,15,${al})`); g3.addColorStop(1, 'rgba(30,25,15,0)'); ctx.fillStyle = g3; ctx.fillRect(x, y, w2, h2);
-    }
     // the coping: a white stone lip round the top of the pool with a little shading on its inner edge
     ctx.strokeStyle = '#f4f1ea'; ctx.lineWidth = 9 * S; ctx.strokeRect(4.5 * S, 4.5 * S, W - 9 * S, H - 9 * S);
     ctx.strokeStyle = 'rgba(120,110,95,.6)'; ctx.lineWidth = 1.5 * S; ctx.strokeRect(9 * S, 9 * S, W - 18 * S, H - 18 * S);
   }
-  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5 * S; ctx.strokeRect(bx, by, W - 2 * bx, H - 2 * by);
+  if (envLayer === 'floor') ctx.strokeStyle = 'rgba(255,255,255,.35)', ctx.lineWidth = 1.5 * S, ctx.strokeRect(bx, by, W - 2 * bx, H - 2 * by);
   const tick = (x1, y1, x2, y2, w, c) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
   ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.fillStyle = '#fff';
   // the walls show DEPTH: the screen edge is the water surface (0 m), the edge of the sand is the bottom (SAND_D m);
   // a line round the box at every half metre of depth, numbered on all four walls
   const cx = W / 2, cy = H / 2;
-  for (let z = 0; z <= SAND_D + 1e-6; z += 1) {
+  if (envLayer === 'walls') for (let z = 0; z <= SAND_D + 1e-6; z += 1) {
     const k = kz(z), mx = deepCam.x * zFrac(z), my = deepCam.y * zFrac(z), x0 = cx - cx * k, y0 = cy - cy * k, whole = z % 5 === 0; // a line every metre, bold and numbered every 5 m
     if (z > 0 && z < SAND_D && whole) { ctx.strokeStyle = 'rgba(10,40,90,.6)'; ctx.lineWidth = 2.4 * S; ctx.strokeRect(x0 + mx, y0 + my, W - 2 * x0, H - 2 * y0); }
     if (whole) {
@@ -2967,6 +3010,13 @@ function drawEnvTest() {
       const sh = (z / 5 - 1) * 34 * S; // each marker sits a step to the side of the one above, so the crowded deep ones never overlap
       for (const x of [cx * 0.5, cx * 1.5]) { mark(x + sh, y0, 0); mark(x + sh, H - y0, 0); }
       mark(x0, cy + sh, -PI / 2); mark(W - x0, cy + sh, PI / 2);
+    }
+  }
+  if (envLayer === 'floor') {
+  { const fx0 = bx, fy0 = by, fx1 = W - bx, fy1 = H - by;
+    // the floor in the walls' shadow: a soft dark band along its edge (stronger under the shaded right wall)
+    for (const [x, y, w2, h2, gx0, gy0, gx1, gy1, al] of [[fx0, fy0, fx1 - fx0, 30 * S, 0, fy0, 0, fy0 + 30 * S, 0.3], [fx0, fy1 - 30 * S, fx1 - fx0, 30 * S, 0, fy1, 0, fy1 - 30 * S, 0.3], [fx0, fy0, 30 * S, fy1 - fy0, fx0, 0, fx0 + 30 * S, 0, 0.2], [fx1 - 45 * S, fy0, 45 * S, fy1 - fy0, fx1, 0, fx1 - 45 * S, 0, 0.45]]) {
+      const g3 = ctx.createLinearGradient(gx0, gy0, gx1, gy1); g3.addColorStop(0, `rgba(30,25,15,${al})`); g3.addColorStop(1, 'rgba(30,25,15,0)'); ctx.fillStyle = g3; ctx.fillRect(x, y, w2, h2);
     }
   }
   ctx.save(); ctx.translate(deepCam.x, deepCam.y); // everything on the sand drifts with it
@@ -2980,9 +3030,7 @@ function drawEnvTest() {
     const y = p.y - m * M, whole = Number.isInteger(m);
     for (const [x0, dir, al] of [[bx, 1, 'left'], [W - bx, -1, 'right']]) { tick(x0, y, x0 + dir * (whole ? 12 : 6) * S, y, whole ? 2 * S : 1 * S, whole ? 'rgba(40,30,15,.9)' : 'rgba(40,30,15,.5)'); if (whole) { ctx.textAlign = al; ctx.fillStyle = 'rgba(40,30,15,.9)'; ctx.fillText(m + 'm', x0 + dir * 16 * S, y); } }
   }
-  // live depth of your newest round, written next to it
-  const nb = bullets.filter(q => q.seat === s && q.zm != null).pop();
-  if (nb) { ctx.textAlign = 'left'; ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; const t = nb.zm < 0 ? `${(-nb.zm).toFixed(1)} m above water` : `${nb.zm.toFixed(1)} m deep`; ctx.lineWidth = 3 * S; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(t, nb.x + 14 * S, nb.y); ctx.fillStyle = nb.zm < 0 ? '#fff' : '#9fdcff'; ctx.fillText(t, nb.x + 14 * S, nb.y); }
+  // (the live depth label is drawn every frame in drawEnvTest, outside the cached picture)
   // metre rings round the gun, numbered along the edge of its firing arc (kept inside the box)
   ctx.save(); ctx.beginPath(); ctx.rect(bx, by, W - 2 * bx, H - 2 * by); ctx.clip();
   ctx.textAlign = 'center';
@@ -2993,6 +3041,8 @@ function drawEnvTest() {
   }
   ctx.restore();
   ctx.restore();
+  }
+  if (envLayer === 'live') { // drawn every frame (cheap): they change with the turret level and the bet
   // where this turret level's shots hit the water (white) and land on the sand (gun colour)
   const tl = turretLevel(s), bl = (40 + Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet)))) * 4) * S * TURRET_SCALE[tl];
   const airD = bulletAirDist({dive: TLV_DIVE[tl]}), rng = TLV_RANGE[tl] * S;
@@ -3002,6 +3052,7 @@ function drawEnvTest() {
   ctx.setLineDash([]);
   ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
   ctx.fillText(`Turret ${TLV_NAME[tl]} · hits water at ${((bl + airD) / M).toFixed(1)} m · lands at ${((bl + rng) / M).toFixed(1)} m  ·  Space fire · Z turret level`, W / 2 + 120 * S, H - by - 40 * S);
+  }
   ctx.restore();
 }
 function drawPanel() {
