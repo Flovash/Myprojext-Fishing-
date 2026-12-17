@@ -423,22 +423,28 @@ const barrelLen = (s, lvl) => { const th = gunPitch(s), L = gunBL(lvl); return L
 // and never moves. Every round, splash, landing and shadow goes through proj(); the walls and floor are drawn with the
 // same numbers (floor = FLOOR_K). Under water depth looks shallower by the water's 1.33.
 const projK = z => z < 0 ? CAM_H / (CAM_H + z) : CAM_H / (CAM_H + z / 1.33);
-const proj = (wx, wy, z) => { const k = projK(z); return [W / 2 + (wx - W / 2) * k, H / 2 + (wy - H / 2) * k, k]; };
-const unproj = (sx, sy, z) => { const k = projK(z); return [W / 2 + (sx - W / 2) / k, H / 2 + (sy - H / 2) / k]; };
-// a round: straight through the air at V_AIR, then the water grabs it - forward speed dies away in TAU_W seconds
+// Two cameras to compare (Physics panel): STRAIGHT DOWN (orthographic: a point is drawn right above where it is, at any
+// depth, so every seat aims the same and left/right are mirror images; depth shows by size, fog, shadow and bubbles)
+// or TRUE PERSPECTIVE from one camera over the pool's centre (deep things slide toward the centre; the walls show).
+// The camera only looks: it never changes where anything goes.
+const proj = (wx, wy, z) => { const k = projK(z); return phys().ortho ? [wx, wy, k] : [W / 2 + (wx - W / 2) * k, H / 2 + (wy - H / 2) * k, k]; };
+const unproj = (sx, sy, z) => { if (phys().ortho) return [sx, sy]; const k = projK(z); return [W / 2 + (sx - W / 2) / k, H / 2 + (sy - H / 2) / k]; };
+// old fixed values (kept for reference; the live values are in PHYS_DEF and the Physics panel)
 // (a real bullet stops within a few metres of water) and it settles into sinking at SINK_V toward the sand.
 const V_AIR = 12.3, TAU_W = 0.28, SINK_V = 5;
 // developer controls (test mode panel): water drag (seconds for forward speed to fall to a third), sinking speed,
 // wall rebound, round size and bubble density. Drawing and feel only.
-const PHYS_DEF = {drag: TAU_W, sink: SINK_V, rebound: 0.15, size: 1, bubbles: 1};
-const phys = () => Object.assign({}, PHYS_DEF, settings.phys || {});
+// air: muzzle speed (m/s); keep: share of speed kept going into the water; drag: seconds for the water to take ~63% of
+// its speed; sink: settling speed after it hits something; zeroG: no gravity and no drag (pure geometry check)
+const PHYS_DEF = {air: 30, keep: 0.8, drag: 2, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true};
+let PHC = null; const phys = () => PHC || (PHC = Object.assign({}, PHYS_DEF, settings.phys || {}));
 let bubs = []; // bubbles: world particles rising to the surface
 function physPanel() {
   let el = document.getElementById('physPanel');
   if (!el) {
     el = document.createElement('div'); el.id = 'physPanel';
     el.style.cssText = 'position:fixed;right:64px;bottom:14px;z-index:30;background:rgba(10,18,30,.88);color:#dfe8f2;font:600 12px system-ui,sans-serif;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:6px 10px;max-width:260px';
-    const rows = [['drag', 'Water drag (s)', 0.06, 1.2, 0.01], ['sink', 'Sinking speed (m/s)', 1, 12, 0.1], ['rebound', 'Wall rebound', 0, 0.6, 0.01], ['size', 'Round size', 0.6, 2, 0.05], ['bubbles', 'Bubbles', 0, 3, 0.1]];
+    const rows = [['air', 'Muzzle speed (m/s)', 8, 60, 1], ['keep', 'Speed kept into water', 0.2, 1, 0.01], ['drag', 'Water drag (s)', 0.2, 8, 0.1], ['sink', 'Sinking after a hit (m/s)', 1, 12, 0.1], ['rebound', 'Wall rebound', 0, 0.6, 0.01], ['size', 'Round size', 0.6, 2, 0.05], ['bubbles', 'Bubbles', 0, 3, 0.1]];
     el.innerHTML = '<button id="physTog" style="background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:2px 0">Physics ▸</button><div id="physBody" style="display:none;margin-top:4px"></div>';
     document.body.appendChild(el);
     const body = el.querySelector('#physBody'), P = phys();
@@ -446,40 +452,71 @@ function physPanel() {
       const r = document.createElement('label'); r.style.cssText = 'display:block;margin:4px 0';
       r.innerHTML = `${label}: <b>${P[k]}</b><br><input type="range" min="${lo}" max="${hi}" step="${st}" value="${P[k]}" style="width:220px">`;
       const inp = r.querySelector('input'), out = r.querySelector('b');
-      inp.addEventListener('input', () => { settings.phys = Object.assign({}, settings.phys, {[k]: +inp.value}); out.textContent = inp.value; save(); });
+      inp.addEventListener('input', () => { settings.phys = Object.assign({}, settings.phys, {[k]: +inp.value}); PHC = null; out.textContent = inp.value; save(); });
       inp.addEventListener('keydown', e => e.stopPropagation());
       body.appendChild(r);
     }
+    for (const [k, label] of [['ortho', 'Straight-down camera (off = true perspective)'], ['guides', 'Show aim lines'], ['zeroG', 'Geometry test: no gravity, no drag']]) {
+      const r = document.createElement('label'); r.style.cssText = 'display:block;margin:4px 0;cursor:pointer';
+      r.innerHTML = `<input type="checkbox" ${P[k] ? 'checked' : ''}> ${label}`; const cb = r.querySelector('input');
+      cb.addEventListener('change', () => { settings.phys = Object.assign({}, settings.phys, {[k]: cb.checked}); PHC = null; save(); if (typeof envCache !== 'undefined') envCache.key = ''; });
+      body.appendChild(r);
+    }
     const rs = document.createElement('button'); rs.textContent = 'Reset'; rs.style.cssText = 'margin-top:4px;font:inherit;cursor:pointer';
-    rs.addEventListener('click', () => { delete settings.phys; save(); el.remove(); physPanel(); }); body.appendChild(rs);
+    rs.addEventListener('click', () => { delete settings.phys; PHC = null; save(); el.remove(); physPanel(); }); body.appendChild(rs);
     el.querySelector('#physTog').addEventListener('click', () => { const open = body.style.display === 'none'; body.style.display = open ? 'block' : 'none'; el.querySelector('#physTog').textContent = open ? 'Physics ▾' : 'Physics ▸'; });
   }
   const show = envTest() ? '' : 'none'; if (el.style.display !== show) el.style.display = show;
 }
-function uwRun(vh, vz) { // metres travelled sideways under water before reaching the sand, and the time it takes
-  const P = phys(), TW = P.drag, SV = P.sink; vh *= 0.6; vz *= 0.6; // the entry slow-down
-  let t = SAND_D / SV;
-  for (let i = 0; i < 8; i++) { const e = Math.exp(-t / TW), z = SV * t + (vz - SV) * TW * (1 - e); t -= (z - SAND_D) / (SV + (vz - SV) * e); t = Math.max(0, t); }
-  return {x: vh * TW * (1 - Math.exp(-t / TW)), t};
+// ONE PHYSICS STEP, used by every live round AND by the aim preview (so the preview is the physics, not a guide).
+// A round is on its own after it leaves the muzzle: no target, no steering, nothing pulls it anywhere.
+//  air:   gravity only (fast and nearly straight)
+//  water: drag on all three speeds alike (dv/dt = -v / drag) plus its weight; it keeps its line and slows gradually
+//  sink:  after hitting a wall (or the floor): almost all speed gone, it settles at the sinking speed, nose turning down
+const G_AIR = 9.8, G_WATER = 8.3; // gravity; in water less, the water holds it up a little
+function physStep(b, dt, P) {
+  const PM = PX_M * S, g = P.zeroG ? 0 : 1, ev = {};
+  const pz = b.z;
+  if (b.st === 'air') b.vz += G_AIR * g * dt;
+  else if (b.st === 'water') { if (!P.zeroG) { const e = Math.exp(-dt / P.drag); b.vxw *= e; b.vyw *= e; b.vz = b.vz * e + G_WATER * P.drag * (1 - e); } }
+  else if (b.z < 0) b.vz += G_AIR * g * dt; // knocked off a wall above the water: drops
+  else if (!P.zeroG) { const e = Math.exp(-dt / 0.35); b.vxw *= e; b.vyw *= e; b.vz = b.vz * e + P.sink * (1 - e); }
+  let nx = b.wx + b.vxw * PM * dt, ny = b.wy + b.vyw * PM * dt, nz = b.z + b.vz * dt;
+  if (pz < 0 && nz >= 0) { // through the surface: exactly where its line crosses 0 m
+    const f = -pz / (nz - pz); nx = b.wx + (nx - b.wx) * f; ny = b.wy + (ny - b.wy) * f; nz = 0; ev.entered = true;
+    if (b.st === 'air') { b.st = 'water'; const k = P.zeroG ? 1 : P.keep; b.vxw *= k; b.vyw *= k; b.vz *= k; }
+  }
+  if (nx < 0 || nx > W || ny < 0 || ny > H) { // a pool wall: the exact point and the wall's normal
+    const iX = nx < 0 ? 1 : nx > W ? -1 : 0, iY = ny < 0 ? 1 : ny > H ? -1 : 0, vn = b.vxw * iX + b.vyw * iY;
+    nx = clamp(nx, 0.5, W - 0.5); ny = clamp(ny, 0.5, H - 0.5);
+    if (b.st !== 'sink') { // the hit: ~92% of its speed gone, a small kick back off the wall, then it sinks beside it
+      b.vxw = (b.vxw - vn * iX) * 0.08 - vn * iX * P.rebound; b.vyw = (b.vyw - vn * iY) * 0.08 - vn * iY * P.rebound; b.vz *= 0.3;
+      if (P.zeroG) { b.vxw = b.vyw = b.vz = 0; } b.st = 'sink'; ev.wall = [nx, ny, nz];
+    } else if (vn < 0) { b.vxw -= vn * iX; b.vyw -= vn * iY; } // never back into the wall
+  }
+  if (nz >= SAND_D) { nz = SAND_D; ev.floor = true; }
+  b.wx = nx; b.wy = ny; b.z = nz;
+  const sp = Math.hypot(b.vxw, b.vyw, b.vz); // heading follows its velocity: locked in flight, slowly nose-down when sinking
+  if (sp > 0.05) { const f = Math.min(1, (b.st === 'sink' ? 2.5 : 40) * dt); b.dx += (b.vxw / sp - b.dx) * f; b.dy += (b.vyw / sp - b.dy) * f; b.dz += (b.vz / sp - b.dz) * f; const n = Math.hypot(b.dx, b.dy, b.dz) || 1; b.dx /= n; b.dy /= n; b.dz /= n; }
+  return ev;
 }
-// the whole shot from one turret aimed `off` from its seat direction, in world and on screen
-function shotPath(s, off, angDeg) {
-  const lvl = Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet)))), tl = turretLevel(s), th = angDeg * PI / 180, PM = PX_M * S;
-  const h = TLV_H[tl], Lm = gunBL(lvl) * TURRET_SCALE[tl] / PX_M, hm = Math.max(0.3, h - Lm * Math.sin(th)); // muzzle height: the barrel tipped down
+// a new round exactly as the gun holds it: from the muzzle (tower height minus the tipped barrel), heading where the
+// barrel points (its yaw and its pitch), at muzzle speed
+function makeRound(s, off, angDeg) {
+  const P = phys(), lvl = Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet)))), tl = turretLevel(s), th = angDeg * PI / 180;
+  const h = TLV_H[tl], Lm = gunBL(lvl) * TURRET_SCALE[tl] / PX_M, hm = Math.max(0.3, h - Lm * Math.sin(th));
   const a = s.normal + off, ex = Math.cos(a), ey = Math.sin(a), p = pivot(s), bl = barrelLen(s, lvl) * S * TURRET_SCALE[tl];
-  const Ms = [p.x + ex * bl, p.y + ey * bl], Mw = unproj(Ms[0], Ms[1], -hm), d = hm / Math.tan(th) * PM; // muzzle on screen and in the world; air run
-  // pick the world heading whose path, seen from the camera, runs exactly along the barrel to the splash
-  const Dx = Ms[0] - Mw[0], Dy = Ms[1] - Mw[1], De = Dx * ex + Dy * ey, disc = De * De - (Dx * Dx + Dy * Dy) + d * d;
-  let ux = ex, uy = ey;
-  if (disc >= 0 && d > 1) { const t = -De + Math.sqrt(disc), qx = Ms[0] + ex * t - Mw[0], qy = Ms[1] + ey * t - Mw[1], n = Math.hypot(qx, qy) || 1; ux = qx / n; uy = qy / n; }
-  const da = Math.min(d, rimDist(Mw[0], Mw[1], ux, uy)), wall = da < d; // a shot that reaches the far wall before the water hits it and drops in there
-  const Ew = [Mw[0] + ux * da, Mw[1] + uy * da], vh = V_AIR * Math.cos(th), vz = V_AIR * Math.sin(th), run = wall ? {x: 0} : uwRun(vh, vz);
-  const ru = Math.min(run.x * PM, rimDist(Ew[0], Ew[1], ux, uy)); // where it reaches the sand (stopped by a wall if it gets there first)
-  const fx = Ew[0] + ux * ru, fy = Ew[1] + uy * ru;
-  const Pw = unproj(p.x, p.y, -h), Fs = proj(fx, fy, SAND_D);
-  return {lvl, tl, th, hm, Ms, Mw, ux, uy, Ew, Fw: [fx, fy], Fs, vh, vz, water: Math.hypot(Ew[0] - Pw[0], Ew[1] - Pw[1]) / PM, land: Math.hypot(fx - Pw[0], fy - Pw[1]) / PM};
+  const Ms = [p.x + ex * bl, p.y + ey * bl], Mw = unproj(Ms[0], Ms[1], -hm), c = Math.cos(th), sn = Math.sin(th);
+  return {lvl, tl, th, hm, Ms, Mw, wx: Mw[0], wy: Mw[1], z: -hm, st: 'air', vxw: ex * c * P.air, vyw: ey * c * P.air, vz: sn * P.air, dx: ex * c, dy: ey * c, dz: sn, Pw: unproj(p.x, p.y, -h)};
 }
-const shotGeom = s => shotPath(s, s.off, s.angVis ?? gunAng(s));
+// the aim preview: the SAME physics run ahead in fixed steps
+function simShot(s, off, angDeg) {
+  const P = phys(), r = makeRound(s, off, angDeg); let Ew = null, wall = false;
+  for (let i = 0; i < 1200; i++) { const ev = physStep(r, 1 / 60, P); if (ev.entered && !Ew) Ew = [r.wx, r.wy]; if (ev.wall) wall = true; if (ev.floor || (P.zeroG && r.st === 'sink' && i > 2 && !r.vxw && !r.vz)) break; }
+  const PM = PX_M * S, Fw = [r.wx, r.wy]; Ew = Ew || Fw;
+  return {Ew, Fw, Fs: proj(Fw[0], Fw[1], r.z), wall, water: Math.hypot(Ew[0] - r.Pw[0], Ew[1] - r.Pw[1]) / PM, land: Math.hypot(Fw[0] - r.Pw[0], Fw[1] - r.Pw[1]) / PM};
+}
+const shotGeom = s => simShot(s, s.off, s.angVis ?? gunAng(s));
 // a round that stops (end of range, or reaching the cliffs at the edge) sinks onto the sand where it is: thud, puff, dent
 function landRound(b) {
   const x = clamp(b.x, 4 * S, W - 4 * S), y = clamp(b.y, 4 * S, H - 4 * S), fd = floorDepth(x, y);
@@ -997,10 +1034,10 @@ function shoot(s) {
   s.points -= bet; if (!free) bookWager('gun', bet);
   const lvl = Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet))));
   const a = s.normal + s.off, p = pivot(s), bl = barrelLen(s, lvl) * S * turretScale(s), sp = 760 * S; // a raised turret is drawn bigger: the muzzle moves out with it
-  const sp3 = shotPath(s, s.off, s.angVis ?? gunAng(s)); // fired at the angle the barrel is SHOWING, from the muzzle where it is drawn
+  const sp3 = makeRound(s, s.off, s.angVis ?? gunAng(s)); // at the angle the barrel is SHOWING, from its muzzle
   bullets.push({x: sp3.Ms[0], y: sp3.Ms[1], vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, seat: s, bet, bounces: settings.bounce ? 3 : 0, life: 4, lvl, dist: 0, age: 0, tl: turretLevel(s),
-    wx: sp3.Mw[0], wy: sp3.Mw[1], z: -sp3.hm, h0: sp3.hm, vs: projK(-sp3.hm), zm: -sp3.hm, sx: sp3.Ms[0], sy: sp3.Ms[1],
-    st: 'air', vxw: sp3.ux * sp3.vh, vyw: sp3.uy * sp3.vh, vz: sp3.vz, dx: sp3.ux * Math.cos(sp3.th), dy: sp3.uy * Math.cos(sp3.th), dz: Math.sin(sp3.th), bAcc: 0});
+    wx: sp3.wx, wy: sp3.wy, z: sp3.z, h0: sp3.hm, vs: projK(sp3.z), zm: sp3.z, sx: sp3.Ms[0], sy: sp3.Ms[1],
+    st: 'air', vxw: sp3.vxw, vyw: sp3.vyw, vz: sp3.vz, dx: sp3.dx, dy: sp3.dy, dz: sp3.dz, bAcc: 0});
   s.cool = 1 / settings.fire; s.recoil = 1; s.lastShot = time;
   sfx('shoot', (p.x / W) * 2 - 1);
 }
@@ -2151,7 +2188,7 @@ function update(dt) {
     { const tgt = gunAng(s); if (s.angVis == null) s.angVis = tgt; const before = s.angVis; s.angVis += (tgt - s.angVis) * Math.min(1, dt * 9); if (Math.floor(before / 3) !== Math.floor(s.angVis / 3) && Math.abs(tgt - s.angVis) > 0.3) sfx('bet'); }
     if (s.mode === 'gun' && (inp.angUp || inp.angDn)) { // hold to swing the gun steeper (X) or flatter and further (C)
       s.ang = clamp(gunAng(s) + (inp.angUp ? 1 : -1) * 30 * dt, angMin(s), ANG_MAX);
-      s.msg = {text: `Gun ${Math.round(s.ang)}° down · lands ${shotPath(s, s.off, gunAng(s)).land.toFixed(1)} m out`, t: 0};
+      s.msg = {text: `Gun ${Math.round(s.ang)}° down · lands ${simShot(s, s.off, gunAng(s)).land.toFixed(1)} m out`, t: 0};
     }
     // mode switch (gun <-> pole)
     if (edge('down')) { s.mode = s.mode === 'gun' ? 'pole' : 'gun'; s.lock = null; s.charge = -1; s.msg = {text: s.mode === 'gun' ? 'Gun' : 'Fishing pole', t: 0}; sfx('bet'); }
@@ -2216,47 +2253,18 @@ function update(dt) {
     // a real round: fast through the air, then water drag. It slows hard right after it enters and settles at a steady
     // slower speed. Range is by distance, the same 3040*S as the old 4 s at full speed, so a shot covers the same ground.
     if (b.wx != null) {
-      // A RIGID ROUND in the world: position (surface px + metres deep), velocity (m/s), heading (unit 3D vector)
-      // and a state. AIR: fast and straight. Into the WATER: a sudden slow-down, then drag kills its speed while its
-      // weight settles it into sinking. WALL: it stops on the wall, kicks back a little, and sinks down beside it
-      // (FALL first if it hit above the water). FLOOR: it stops and settles. Then it is gone.
-      const PM = PX_M * S, PH = phys(); b.age += dt;
-      let nx, ny, nz, entered = false;
-      if (b.st === 'air' || b.st === 'fall') {
-        if (b.st === 'fall') b.vz += 9.8 * dt; // dropping off the wall above the water
-        nx = b.wx + b.vxw * PM * dt; ny = b.wy + b.vyw * PM * dt; nz = b.z + b.vz * dt;
-        if (nz >= 0) { // through the surface this frame: exactly where its line crosses 0 m
-          const f = clamp(-b.z / Math.max(1e-6, b.vz * dt), 0, 1); nx = b.wx + b.vxw * PM * dt * f; ny = b.wy + b.vyw * PM * dt * f; nz = 0;
-          b.st = b.st === 'fall' ? 'sink' : 'water'; b.wet = true; b.wetT = time; entered = true;
-          b.vxw *= 0.6; b.vyw *= 0.6; b.vz *= 0.6; // water hits it like a wall
-        }
-      } else {
-        const e = Math.exp(-dt / PH.drag); b.vxw *= e; b.vyw *= e; b.vz = b.vz * e + PH.sink * (1 - e); // drag + weight
-        nx = b.wx + b.vxw * PM * dt; ny = b.wy + b.vyw * PM * dt; nz = b.z + b.vz * dt;
-      }
-      if (nx < 0 || nx > W || ny < 0 || ny > H) { // the pool wall: exact point and the wall's normal
-        const iX = nx < 0 ? 1 : nx > W ? -1 : 0, iY = ny < 0 ? 1 : ny > H ? -1 : 0, vn = b.vxw * iX + b.vyw * iY;
-        if (!b.hitWall) {
-          b.hitWall = true;
-          b.vxw = (b.vxw - vn * iX) * 0.25 - vn * iX * PH.rebound; b.vyw = (b.vyw - vn * iY) * 0.25 - vn * iY * PH.rebound; // most momentum gone, a small kick back
-          const q = proj(clamp(nx, 0, W), clamp(ny, 0, H), Math.max(0, nz)); if (chips.length < 60) chips.push({x: q[0], y: q[1], t0: time, c: b.seat.color});
-          if (b.st === 'air') { b.st = 'fall'; b.vz *= 0.3; } else if (b.st === 'water') b.st = 'sink';
-        } else if (vn < 0) { b.vxw -= vn * iX; b.vyw -= vn * iY; } // never into the wall again
-        nx = clamp(nx, 0.5, W - 0.5); ny = clamp(ny, 0.5, H - 0.5);
-      }
-      if (nz >= SAND_D) nz = SAND_D;
+      // A ROUND ON ITS OWN: the shared physics step moves it; the camera only draws it.
+      const PH = phys(), ox = b.wx, oy = b.wy, oz = b.z; b.age += dt;
+      const ev = physStep(b, dt, PH), entered = !!ev.entered, nx = b.wx, ny = b.wy, nz = b.z, PM = PX_M * S;
+      if (entered) { b.wet = true; b.wetT = time; }
+      if (ev.wall) { const q = proj(ev.wall[0], ev.wall[1], Math.max(0, ev.wall[2])); if (chips.length < 60) chips.push({x: q[0], y: q[1], t0: time, c: b.seat.color}); }
       if (nz > 0) { // bubbles: let go every so often as it moves through the water
-        b.bAcc += Math.hypot((nx - b.wx) / PM, (ny - b.wy) / PM, nz - b.z) * PH.bubbles;
+        b.bAcc += Math.hypot((nx - ox) / PM, (ny - oy) / PM, nz - oz) * PH.bubbles;
         const burst = entered ? Math.round(8 * PH.bubbles) : 0;
         for (let i = 0; i < burst && bubs.length < 600; i++) { const h1 = pondHash(b.age * 97 + i * 3.7 + b.sx), h2 = pondHash(b.age * 53 + i * 5.1 + b.sy); bubs.push({wx: nx + (h1 - 0.5) * 14 * S, wy: ny + (h2 - 0.5) * 14 * S, z: 0.1 + h1 * 0.5, r: (1 + 2 * h2) * S, ph: h1 * 9, t0: time}); }
         while (b.bAcc > 0.3 && bubs.length < 600) { b.bAcc -= 0.3; const h1 = pondHash(b.age * 131 + b.bAcc + b.sx); bubs.push({wx: nx + (h1 - 0.5) * 4 * S, wy: ny + (pondHash(h1 * 77) - 0.5) * 4 * S, z: nz, r: (0.8 + 1.4 * h1) * S, ph: h1 * 9, t0: time}); }
         if (b.bAcc > 0.3) b.bAcc = 0;
       }
-      { // heading follows its velocity, damped: snaps to the line in the air, swings slowly nose-down in the water
-        const sp3 = Math.hypot(b.vxw, b.vyw, b.vz);
-        if (sp3 > 0.05) { const rate = b.st === 'air' ? 40 : b.st === 'water' ? 5 : 2.5, f = Math.min(1, rate * dt); b.dx += (b.vxw / sp3 - b.dx) * f; b.dy += (b.vyw / sp3 - b.dy) * f; b.dz += (b.vz / sp3 - b.dz) * f; const n = Math.hypot(b.dx, b.dy, b.dz) || 1; b.dx /= n; b.dy /= n; b.dz /= n; }
-      }
-      b.wx = nx; b.wy = ny; b.z = nz;
       const q = proj(nx, ny, nz), mvx = q[0] - b.x, mvy = q[1] - b.y;
       if (mvx * mvx + mvy * mvy > 1e-4) { b.vx = mvx / dt; b.vy = mvy / dt; }
       b.dist += Math.hypot(mvx, mvy); b.x = q[0]; b.y = q[1]; b.vs = q[2]; b.zm = nz;
@@ -2954,10 +2962,12 @@ function drawScene() {
   const sh = Math.max(0, shakeUntil - time); ctx.save();
   if (sh > 0) ctx.translate(Math.sin(time * 87) * sh * 22 * S, Math.cos(time * 71) * sh * 18 * S);
   const bed = envTest() && envEnsure() ? envCache.bed : bgBed; // test mode: the sand with its measuring marks baked in
-  ctx.drawImage(bed, px(-m + cam.x), px(-m + cam.y), bgBed.width / DPR, bgBed.height / DPR);
+  if (envTest() && phys().ortho) { // straight down: the sand lies right under the whole surface, rim to rim
+    const {bx, by} = envWallGeom(); ctx.drawImage(bed, (m + bx) * DPR, (m + by) * DPR, (W - 2 * bx) * DPR, (H - 2 * by) * DPR, 0, 0, W, H);
+  } else ctx.drawImage(bed, px(-m + cam.x), px(-m + cam.y), bgBed.width / DPR, bgBed.height / DPR);
   const bare = envTest(); // test mode: only the sea floor, the guns and the rounds
   deepCam = bare ? cam : {x: 0, y: 0};
-  if (bare) drawEnvWalls(); // walls behind everything in the water
+  if (bare && !phys().ortho) drawEnvWalls(); // walls behind everything in the water (edge-on, so unseen, from straight down)
   physPanel();
   if (!bare) drawPondLight(cam);
   for (const f of fish) drawFishShadow(f, cam);
@@ -3339,9 +3349,9 @@ function drawEnvTestBody() {
   const sg = shotGeom(s), av = s.angVis ?? gunAng(s);
   // where shots splash (white, on the surface) and reach the sand (gun colour, seen through 20 m of water) across the
   // whole swing of the gun, from the same shot math the rounds use
-  const lines = [[], []]; for (let i = 0; i <= 24; i++) { const q = shotPath(s, -MAX_OFF + i / 24 * 2 * MAX_OFF, av); lines[0].push(q.Ew); lines[1].push(q.Fs); }
+  const lines = [[], []]; for (let i = 0; i <= 24; i++) { const q = simShot(s, -MAX_OFF + i / 24 * 2 * MAX_OFF, av); lines[0].push(q.Ew); lines[1].push(q.Fs); }
   ctx.setLineDash([6 * S, 6 * S]); ctx.lineWidth = 2 * S;
-  lines.forEach((ln, j) => { ctx.strokeStyle = j ? s.color : 'rgba(255,255,255,.8)'; ctx.beginPath(); ln.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); });
+  if (phys().guides) lines.forEach((ln, j) => { ctx.strokeStyle = j ? s.color : 'rgba(255,255,255,.8)'; ctx.beginPath(); ln.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); });
   ctx.setLineDash([]);
   ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(14,24,38,.85)'; ctx.fillRect(W / 2 - 330 * S, 36 * S, 660 * S, 20 * S); ctx.fillStyle = '#fff';
   ctx.fillText(`${POOLS[poolIdx].name} · turret ${TLV_NAME[tl]} (${TLV_H[tl]} m up) · gun ${Math.round(av)}° down · hits water at ${sg.water.toFixed(1)} m · lands at ${sg.land.toFixed(1)} m  ·  Space fire · arrows aim (← → turn, ↑ further, ↓ steeper) · Z turret · V pool`, W / 2, 46 * S);
