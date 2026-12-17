@@ -452,7 +452,7 @@ const V_AIR = 12.3, TAU_W = 0.28, SINK_V = 5;
 // its speed; sink: settling speed after it hits something; zeroG: no gravity and no drag (pure geometry check)
 // built-in presets (Physics panel): an empty one = all defaults
 const PRESETS = {'ChatGPT engine (default)': {}, 'ChatGPT 40 m sea': {worldW: 40}, 'Steep dive (owner, 17 Dec)': {wmodel: 'mom', bend: 2, bendLen: 1.5, dieTurn: true, dcam: 0, shrink: 0.72, scatter: 0.0033, cur: 0}, 'Still water, no drift': {cur: 0, scatter: 0}};
-const PHYS_DEF = {steepFrom: 60, steepCut: 0, air: 30, keep: 0.8, drag: 2, run: 0.78, runHi: 0.88, run95: 0.12, runFull: 0.03, mass: 0.05, resist: 0.2, grav: 9.8, buoy: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, scatter: 0.003, tol: 0.75, accTarget: 70, /* ChatGPT engine, drift calibrated 2026-12-17: 69.0% (1200 shots) / 70.1% (800) of rounds land within 0.75 m of the aim line; on the way down 100% at 5 m, 99% at 10, 89% at 15, 70% at the sand */ bend: 1, bendLen: 1.5, wmodel: 'lin', ke: 0.55, kLin: 0.8, gwLin: 4, cur: 0.15, dcam: 24, hits3d: false, minR: 2.4, outline: true, shrink: 0.72, angUp: 8, runCap: 30, tmode: 'line', heat: 0, heatSeat: 0, worldW: 18.2, dieTurn: false}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
+const PHYS_DEF = {steepFrom: 60, steepCut: 0, air: 30, keep: 0.8, drag: 2, run: 0.78, runHi: 0.88, run95: 0.12, runFull: 0.03, mass: 0.05, resist: 0.2, grav: 9.8, buoy: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, scatter: 0.003, tol: 0.75, accTarget: 70, /* ChatGPT engine, drift calibrated 2026-12-17: 69.0% (1200 shots) / 70.1% (800) of rounds land within 0.75 m of the aim line; on the way down 100% at 5 m, 99% at 10, 89% at 15, 70% at the sand */ bend: 1, bendLen: 1.5, wmodel: 'lin', ke: 0.55, kLin: 0.8, gwLin: 4, cur: 0.15, dcam: 24, hits3d: false, rtype: 'bullet', netR: 0.9, netH: 0.6, predCov: 78, atten: 1, minR: 2.4, outline: true, shrink: 0.72, angUp: 8, runCap: 30, tmode: 'line', heat: 0, heatSeat: 0, worldW: 18.2, dieTurn: false}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
 let PHC = null; const phys = () => PHC || (PHC = Object.assign({}, PHYS_DEF, settings.phys || {}));
 /* DEPTH SHRINK (drawing only): things in the water are drawn smaller the deeper they are, down to (1 - shrink) at the
    sand. Rounds, their shadows, bubbles and targets all use it, so they agree. */
@@ -521,6 +521,87 @@ function drawLineRuler() {
   for (let k = 1; k <= L; k++) { const q = proj(p.x + ux * k * PXM, p.y + uy * k * PXM, 0), big = k % 5 === 0, t = (big ? 9 : 5) * S; ctx.beginPath(); ctx.moveTo(q[0] - nx * t, q[1] - ny * t); ctx.lineTo(q[0] + nx * t, q[1] + ny * t); ctx.stroke(); if (big) ctx.fillText(k + ' m', q[0] + 12 * S, q[1]); }
   ctx.restore();
 }
+// ===== OCEAN LAYERS (ChatGPT ocean architecture): names, light absorbed by the water, shadows =====
+const LAYERS5 = [[3, 'surface'], [7, 'upper reef'], [12, 'middle water'], [17, 'deep water'], [1e9, 'seabed']];
+const layerOf = z => z < 0 ? 'air' : LAYERS5.find(([d]) => z < d * SAND_D / 20)[1];
+const smooth01 = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// Beer-Lambert: red light dies first, then green, blue last (artistic coefficients, x atten slider; 0 = off)
+const lit = (c, z) => { const k = (phys().atten ?? 1) * Math.max(0, z); return [c[0] * Math.exp(-0.06 * k), c[1] * Math.exp(-0.03 * k), c[2] * Math.exp(-0.018 * k)]; };
+// shadow on the sand from height above it: faint and wide high up, dark and tight near the sand
+const shadowOf = z => { const h = Math.max(0, SAND_D - Math.max(0, z)); return {a: 0.45 * Math.exp(-h * 0.25), spread: 1 + h * 0.06}; };
+// one shape per player, on the back of the round and the rim of the net (colour + shape: easier to tell apart)
+const SEAT_SHAPES = ['circle', 'triangle', 'diamond', 'square', 'star', 'double', 'cross', 'hex', 'dots', 'split'];
+function drawSeatShape(i, x, y, r, col) {
+  const sh = SEAT_SHAPES[i % 10]; ctx.save(); ctx.translate(x, y); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = Math.max(1, r * 0.35); ctx.beginPath();
+  const poly = (n, a0 = -PI / 2, rr2 = r) => { for (let k = 0; k <= n; k++) { const a = a0 + k / n * TAU; k ? ctx.lineTo(Math.cos(a) * rr2, Math.sin(a) * rr2) : ctx.moveTo(Math.cos(a) * rr2, Math.sin(a) * rr2); } };
+  if (sh === 'circle') ctx.arc(0, 0, r, 0, TAU); else if (sh === 'triangle') poly(3); else if (sh === 'diamond') poly(4); else if (sh === 'square') poly(4, PI / 4); else if (sh === 'hex') poly(6);
+  else if (sh === 'star') { for (let k = 0; k <= 10; k++) { const a = -PI / 2 + k / 10 * TAU, q = k % 2 ? r * 0.45 : r; k ? ctx.lineTo(Math.cos(a) * q, Math.sin(a) * q) : ctx.moveTo(Math.cos(a) * q, Math.sin(a) * q); } }
+  else if (sh === 'double') { ctx.arc(0, 0, r, 0, TAU); ctx.moveTo(r * 0.55, 0); ctx.arc(0, 0, r * 0.55, 0, TAU); }
+  else if (sh === 'cross') { ctx.moveTo(-r, 0); ctx.lineTo(r, 0); ctx.moveTo(0, -r); ctx.lineTo(0, r); }
+  else if (sh === 'dots') { for (let k = 0; k < 3; k++) { const a = -PI / 2 + k / 3 * TAU; ctx.moveTo(Math.cos(a) * r + r * 0.3, Math.sin(a) * r); ctx.arc(Math.cos(a) * r, Math.sin(a) * r, r * 0.3, 0, TAU); } ctx.fill(); }
+  else { ctx.arc(0, 0, r, 0.2, PI - 0.2); ctx.moveTo(-r * Math.cos(0.2), -r * Math.sin(0.2)); ctx.arc(0, 0, r, PI + 0.2, TAU - 0.2); }
+  ctx.stroke(); ctx.restore();
+}
+// ===== NET CAPSULE (test mode experiment): flies like a round, opens into a net at the depth the gun's steepness picks =====
+// steepness -> opening depth (ChatGPT table, scaled to the sea's depth): 15 deg 2 m, 30 deg 5, 45 deg 9, 60 deg 13, 75 deg 17, 90 deg the sand
+const DEPLOY_T = [[0, 1], [15, 2], [30, 5], [45, 9], [60, 13], [75, 17], [90, 20]];
+function deployZ(deg) { deg = clamp(deg, 0, 90); for (let i = 1; i < DEPLOY_T.length; i++) if (deg <= DEPLOY_T[i][0]) { const [a0, z0] = DEPLOY_T[i - 1], [a1, z1] = DEPLOY_T[i]; return Math.min(SAND_D - 0.2, (z0 + (z1 - z0) * (deg - a0) / (a1 - a0)) * SAND_D / 20); } return SAND_D - 0.2; }
+let capNets = [];
+const NET_OPEN = 0.22, NET_HOLD = 0.18, NET_CLOSE = 0.25; // seconds: unfold, fully open, pull shut
+function netR(n) { const P = phys(), Rm = P.netR ?? 0.9, t = n.t; return t < NET_OPEN + NET_HOLD ? Rm * smooth01(0, NET_OPEN, t) : Rm * (1 - 0.6 * smooth01(NET_OPEN + NET_HOLD, NET_OPEN + NET_HOLD + NET_CLOSE, t)); }
+function openNet(b) { capNets.push({wx: b.wx, wy: b.wy, z: Math.max(0, b.z), t: 0, seat: b.seat, got: new Set()}); if (envTest()) { tScore.last = `Net opened at ${Math.max(0, b.z).toFixed(1)} m (${layerOf(b.z)})`; } sfx('hit'); }
+function updateCapNets(dt) {
+  const P = phys(), PM = PXM, h = P.netH ?? 0.6;
+  for (const n of capNets) {
+    n.t += dt; if (n.t < 0.08) continue; const R = netR(n);
+    for (const t of targets) { // 3D: inside the circle AND within the net's thickness; a target at another depth is safe even if it overlaps on screen
+      if (n.got.has(t) || time - t.hitT < 0.6) continue;
+      if (Math.hypot(t.wx - n.wx, t.wy - n.wy) / PM <= R + t.r * 0.3 && Math.abs(t.z - n.z) <= h + t.r * 0.3) { n.got.add(t); t.hitT = time; tScore.hits++; tScore.last = `Net catch · ${t.lab}${n.got.size > 1 ? ` (${n.got.size} in one net)` : ''}`; sfx('catch'); }
+    }
+  }
+  capNets = capNets.filter(n => n.t < NET_OPEN + NET_HOLD + NET_CLOSE + 0.15);
+}
+function drawCapNets() {
+  for (const n of capNets) {
+    const q = proj(n.wx, n.wy, n.z), k = dScale(n.z), R = netR(n) * PXM * k, fade = 1 - smooth01(NET_OPEN + NET_HOLD + NET_CLOSE - 0.05, NET_OPEN + NET_HOLD + NET_CLOSE + 0.15, n.t), col = n.seat.color;
+    if (R < 1) continue; ctx.save(); ctx.globalAlpha = fade;
+    { const sh = shadowOf(n.z), fp = proj(n.wx, n.wy, SAND_D), kf = dScale(SAND_D); ctx.fillStyle = `rgba(30,25,15,${(sh.a * 0.8).toFixed(3)})`; ell(fp[0], fp[1], netR(n) * PXM * kf * sh.spread, netR(n) * PXM * kf * sh.spread); ctx.fill(); }
+    const ring = n.t / (NET_OPEN + NET_HOLD + NET_CLOSE); ctx.strokeStyle = `rgba(220,245,255,${0.45 * (1 - ring)})`; ctx.lineWidth = 1.5 * S; ell(q[0], q[1], R * (1 + ring * 0.9), R * (1 + ring * 0.9)); ctx.stroke(); // the push of water outward
+    const m = lit([235, 240, 230], n.z); ctx.strokeStyle = `rgba(${m.map(Math.round).join(',')},.75)`; ctx.lineWidth = Math.max(0.6, 0.9 * S * k); ctx.beginPath();
+    for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + n.t * 0.6; ctx.moveTo(q[0], q[1]); ctx.lineTo(q[0] + Math.cos(a) * R, q[1] + Math.sin(a) * R); } // mesh: spokes
+    ctx.moveTo(q[0] + R * 0.5, q[1]); ctx.arc(q[0], q[1], R * 0.5, 0, TAU); ctx.moveTo(q[0] + R * 0.78, q[1]); ctx.arc(q[0], q[1], R * 0.78, 0, TAU); ctx.stroke(); // and rings
+    ctx.strokeStyle = 'rgba(8,16,26,.7)'; ctx.lineWidth = 3.4 * S * k; ell(q[0], q[1], R, R); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = 2 * S * k; ell(q[0], q[1], R, R); ctx.stroke(); // the rim in the player's colour
+    ctx.fillStyle = col; for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; ell(q[0] + Math.cos(a) * R, q[1] + Math.sin(a) * R, 2.2 * S * k, 2.2 * S * k); ctx.fill(); } // the weights
+    drawSeatShape(seats.indexOf(n.seat), q[0], q[1] - R - 7 * S * k, 4 * S * k + 1, col);
+    ctx.restore();
+  }
+}
+// where nets open: the predicted spot at the opening depth, and the circle that holds 78% of real openings
+// (current and drift included, seeded shots), so a player sees how sure the shot is
+const netPredCache = {};
+function netPrediction(s, ang) {
+  const P = phys(), dz = deployZ(ang), key = [Math.round(ang * 2), JSON.stringify(P), SAND_D, PXM, turretLevel(s), s.bet].join('|');
+  const cross = wp => { for (let j = 1; j < wp.length; j++) if (wp[j - 1][2] < dz && wp[j][2] >= dz) { const f = (dz - wp[j - 1][2]) / (wp[j][2] - wp[j - 1][2]); return [0, 1, 2].map(c => wp[j - 1][c] + (wp[j][c] - wp[j - 1][c]) * f); } return null; };
+  const pred = cross(simShot(s, s.off, ang, 1, {world: true}).wpath); if (!pred) return null;
+  let r78 = netPredCache[key];
+  if (r78 == null) { // the spread does not depend on which way the gun is turned: measured once per angle (dead ahead)
+    const c0 = cross(simShot(s, 0, ang, 1, {world: true}).wpath), ds = [];
+    for (let i = 0; i < 80; i++) { const c = cross(simShot(s, 0, ang, 1, {seed: 7000 + i, tc: (i * 37.3 + 5) % 900, world: true}).wpath); if (c && c0) ds.push(Math.hypot(c[0] - c0[0], c[1] - c0[1])); }
+    ds.sort((a, b) => a - b); r78 = ds.length ? ds[Math.floor(ds.length * (P.predCov ?? 78) / 100)] || ds[ds.length - 1] : 0; netPredCache[key] = r78;
+  }
+  return {pred, r78, dz};
+}
+function drawNetPrediction(s) {
+  if ((phys().rtype || 'bullet') !== 'net') return; const ang = s.angVis ?? gunAng(s), np = netPrediction(s, ang); if (!np) return;
+  const PM = PXM, q = proj(np.pred[0] * PM, np.pred[1] * PM, np.dz), k = dScale(np.dz), rr78 = Math.max(4 * S, np.r78 * PM * k), Rn = (phys().netR ?? 0.9) * PM * k;
+  ctx.save(); ctx.strokeStyle = s.color; ctx.lineWidth = 1.6 * S; ctx.setLineDash([6 * S, 5 * S]); ell(q[0], q[1], rr78, rr78); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1 * S; ell(q[0], q[1], Rn, Rn); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.font = `700 ${10 * S}px system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(`net opens ${np.dz.toFixed(1)} m deep (${layerOf(np.dz)}) · ${phys().predCov ?? 78}% land in the dashed circle (${np.r78.toFixed(2)} m)`, q[0] + Math.max(rr78, Rn) + 6 * S, q[1]);
+  ctx.restore();
+}
+// FAIRNESS: every seat's reach at one depth, and Jain's index (1 = everyone equal)
+function fairness(d) { const cs = seats.map(s => shotCoverage(s, d).pct), sum = cs.reduce((a, b) => a + b, 0), sq = cs.reduce((a, b) => a + b * b, 0); return {cs, J: sq ? sum * sum / (cs.length * sq) : 0}; }
 function targetHits(b, ox, oy, oz) { // the round's path this frame against each target (in metres, so fast rounds can't skip through)
   if (b.st === 'sink') return; const PM = PXM;
   for (const t of targets) {
@@ -632,6 +713,11 @@ function physPanel() {
           bt.addEventListener('click', () => { set(v); el.remove(); physPanel(); document.getElementById('physBody').style.display = 'block'; document.getElementById('physTog').textContent = 'Physics ▾'; }); r.appendChild(bt); }
         body.appendChild(r); };
       const hd = document.createElement('div'); hd.style.cssText = 'margin:8px 0 2px;border-top:1px solid rgba(255,255,255,.2);padding-top:6px;color:#ffd34d'; hd.textContent = `Range test · sea ${worldW()} × ${(H / PXM).toFixed(1)} × ${SAND_D} m`; body.appendChild(hd);
+      btnRow('Launches:', [['bullet', 'Bullet'], ['net', 'Net capsule']], P.rtype || 'bullet', v => setP({rtype: v}));
+      for (const [k, label, lo, hi, st] of [['netR', 'Net radius (m)', 0.3, 3, 0.05], ['netH', 'Net thickness up/down (m)', 0.1, 2, 0.05], ['predCov', 'Net circle holds (% of openings)', 50, 100, 1], ['atten', 'Water absorbs light (x, 0 = off)', 0, 3, 0.05]]) {
+        const r = document.createElement('label'); r.style.cssText = 'display:block;margin:4px 0'; r.innerHTML = `${label}: <b>${P[k]}</b><br><input type="range" min="${lo}" max="${hi}" step="${st}" value="${P[k]}" style="width:220px">`;
+        const inp = r.querySelector('input'), o = r.querySelector('b'); inp.addEventListener('input', () => { setP({[k]: +inp.value}); o.textContent = inp.value; }); inp.addEventListener('keydown', e => e.stopPropagation()); body.appendChild(r);
+      }
       btnRow('Water engine:', [['lin', 'ChatGPT (linear drag)'], ['mom', 'Momentum + straight run']], P.wmodel || 'lin', v => setP({wmodel: v}));
       { // PRESETS: built-in setups plus your own, saved in this browser; Copy/Paste moves one between machines or to ChatGPT
         const hd3 = document.createElement('div'); hd3.style.cssText = 'margin:8px 0 2px;border-top:1px solid rgba(255,255,255,.2);padding-top:6px;color:#ffd34d'; hd3.textContent = 'Presets'; body.appendChild(hd3);
@@ -652,6 +738,9 @@ function physPanel() {
       btnRow('Targets:', [['line', 'Line'], ['fan', 'Fan'], ['depth', 'Depth'], ['diag', 'Diagonal'], ['grid', 'Grid'], ['random', 'Random']], P.tmode || 'line', v => setP({tmode: v}));
       btnRow('Coverage:', [[0, 'Off'], [2, '2 m'], [5, '5'], [10, '10'], [15, '15'], [19, '19']], P.heat || 0, v => setP({heat: v}));
       btnRow('From seat:', seats.map((q, i) => [i, 'P' + (i + 1)]), P.heatSeat || 0, v => setP({heatSeat: v}));
+      { const fr = document.createElement('div'); fr.style.cssText = 'margin:4px 0;color:#bfe3ff;white-space:normal'; fr.textContent = physPanel.fair || ''; const bt = document.createElement('button'); bt.textContent = 'Fairness: every seat'; bt.style.cssText = 'margin:2px;font:inherit;cursor:pointer';
+        bt.addEventListener('click', () => { fr.textContent = 'Running…'; setTimeout(() => { const t0 = performance.now(), out = [2, 5, 10, 15, 19].filter(d => d < SAND_D).map(d => { const f = fairness(d); return `${d} m: ${f.cs.map((c, i) => 'P' + (i + 1) + ' ' + c + '%').join(' ')} · fairness ${f.J.toFixed(3)}`; }); physPanel.fair = `${seats.length} seats, reach of each seat (fairness 1 = equal; 0.98+ excellent, under 0.90 unfair): ` + out.join(' | '); fr.textContent = physPanel.fair; heatCache.key = ''; }, 30); });
+        body.appendChild(bt); body.appendChild(fr); }
       { // PREDICTION ACCURACY: how consistent rounds are (not a hit rate)
         const hd2 = document.createElement('div'); hd2.style.cssText = 'margin:8px 0 2px;border-top:1px solid rgba(255,255,255,.2);padding-top:6px;color:#ffd34d'; hd2.textContent = 'Prediction accuracy (round consistency)'; body.appendChild(hd2);
         for (const [k, label, lo, hi, st] of [['scatter', 'Underwater drift (rad per m, per unit)', 0, 0.1, 0.0005], ['tol', 'Tolerance: within (m) of the aim line', 0.1, 3, 0.05], ['accTarget', 'Target accuracy (%)', 50, 100, 1]]) {
@@ -1389,6 +1478,7 @@ addEventListener('keydown', e => {
     settings.phys = Object.assign({}, settings.phys, {ortho: !phys().ortho}); PHC = null; save(); envCache.key = ''; { const pp = document.getElementById('physPanel'); if (pp) pp.remove(); }
     if (seats[0]) seats[0].msg = {text: phys().ortho ? 'Camera: straight down (no walls; left/right mirror exactly)' : 'Camera: perspective (walls and sand floor)', t: 0}; return;
   }
+  if (running && e.code === 'KeyN' && !e.repeat && envTest()) { for (let i = bullets.length - 1; i >= 0; i--) { const b = bullets[i]; if (b.rt === 'net' && b.seat === seats[0] && b.st === 'water' && !b.deployNow) { b.deployNow = true; break; } } }
   if (running && e.code === 'KeyL' && !e.repeat && envTest()) { // test mode: L turns the straight line test on/off
     const MODES = ['line', 'fan', 'depth', 'diag', 'grid', 'random'], nm = MODES[(MODES.indexOf(tMode()) + 1) % MODES.length]; settings.phys = Object.assign({}, settings.phys, {tmode: nm}); PHC = null; save(); { const pp = document.getElementById('physPanel'); if (pp) pp.remove(); }
     if (seats[0]) seats[0].msg = {text: 'Targets: ' + {line: 'straight line ahead', fan: 'fan, 75° left to 75° right', depth: 'depth column 2-19 m', diag: 'diagonal 45° right', grid: 'grid over the whole sea', random: 'random'}[nm], t: 0}; return;
@@ -1428,8 +1518,8 @@ function shoot(s) {
   const sp3 = makeRound(s, s.off, s.angVis ?? gunAng(s)); // at the angle the barrel is SHOWING, from its muzzle
   bullets.push({x: sp3.Ms[0], y: sp3.Ms[1], vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, seat: s, bet, bounces: settings.bounce ? 3 : 0, life: 4, lvl, dist: 0, age: 0, tl: turretLevel(s),
     wx: sp3.wx, wy: sp3.wy, z: sp3.z, h0: sp3.hm, vs: projK(sp3.z), zm: sp3.z, sx: sp3.Ms[0], sy: sp3.Ms[1],
-    st: 'air', vxw: sp3.vxw, vyw: sp3.vyw, vz: sp3.vz, dx: sp3.dx, dy: sp3.dy, dz: sp3.dz, th0: sp3.th0, bAcc: 0, share: shareDraw(s, phys()), sc: scatterOf(s.nShot * 13.7 + s.x * 0.071 + 101), tc: time, yaw: s.off}); // its own straight-run share and underwater drift: seeded draws (no Math.random) // its own straight-run share, a seeded draw (no Math.random)
-  if (envTest()) { const nb = bullets[bullets.length - 1], pr = simShot(s, s.off, s.angVis ?? gunAng(s), 1, {world: true}); nb.pred = pr.wpath; s.dashB = nb; } // the prediction: still water, no drift
+    st: 'air', vxw: sp3.vxw, vyw: sp3.vyw, vz: sp3.vz, dx: sp3.dx, dy: sp3.dy, dz: sp3.dz, th0: sp3.th0, bAcc: 0, share: shareDraw(s, phys()), sc: scatterOf(s.nShot * 13.7 + s.x * 0.071 + 101), tc: time, yaw: s.off, rt: envTest() ? (phys().rtype || 'bullet') : 'bullet', deployZ: deployZ(s.angVis ?? gunAng(s))}); // its own straight-run share and underwater drift: seeded draws (no Math.random) // its own straight-run share, a seeded draw (no Math.random)
+  if (envTest()) { const nb = bullets[bullets.length - 1], pr = simShot(s, s.off, s.angVis ?? gunAng(s), 1, {world: true}); nb.pred = pr.wpath; if (nb.rt === 'net') { const j = nb.pred.findIndex(q => q[2] >= nb.deployZ); if (j > 0) nb.pred = nb.pred.slice(0, j + 1); } s.dashB = nb; } /* a net's prediction ends where it opens */ // the prediction: still water, no drift
   s.cool = 1 / settings.fire; s.recoil = 1; s.lastShot = time;
   sfx('shoot', (p.x / W) * 2 - 1);
 }
@@ -2652,10 +2742,12 @@ function update(dt) {
       const PH = phys(), ox = b.wx, oy = b.wy, oz = b.z, ev = {}; b.zA = oz; b.age += dt; b.acc = Math.min(0.25, (b.acc || 0) + dt);
       while (b.acc >= PHYS_DT) { // fixed steps, the same as the preview: the same shot always does the same thing
         b.acc -= PHYS_DT; const sx0 = b.wx, sy0 = b.wy, sz0 = b.z, e1 = physStep(b, PHYS_DT, PH);
-        if (envTest()) targetHits(b, sx0, sy0, sz0);
+        if (envTest() && b.rt !== 'net') targetHits(b, sx0, sy0, sz0);
+        if (b.rt === 'net' && b.st === 'water' && (b.z >= b.deployZ || b.deployNow)) { b.netNow = true; break; }
         for (const kk in e1) if (!ev[kk]) ev[kk] = e1[kk];
         if (e1.out || e1.floor || e1.dead || b.hitDead) break;
       }
+      if (b.netNow || (b.rt === 'net' && (ev.floor || ev.dead))) { openNet(b); b.life = 0; continue; } // the capsule opens into a net
       if (b.x < -80 * S || b.x > W + 80 * S || b.y < -80 * S || b.y > H + 80 * S) { b.life = 0; b.offView = true; continue; } // swam off the edge of the view: gone
       if (ev.dead || b.hitDead) { // reached the turn, or hit a target: the round dies there in a puff of bubbles
         for (let i = 0; i < 10 && bubs.length < 600; i++) { const h1 = pondHash(b.age * 71 + i * 2.3 + b.sx), h2 = pondHash(b.age * 37 + i * 4.9 + b.sy); bubs.push({wx: b.wx + (h1 - 0.5) * 12 * S, wy: b.wy + (h2 - 0.5) * 12 * S, z: b.z, r: (1 + 2 * h1) * S, t0: time, ph: h2 * 6.3}); }
@@ -2708,7 +2800,7 @@ function update(dt) {
     }
   }
   bullets = bullets.filter(b => b.life > 0);
-  { const U0 = curU(time, 2); for (const q of bubs) { q.z -= (0.6 + q.r / S * 0.25) * dt; q.wx += Math.sin(time * 4 + q.ph) * 2 * S * dt + U0[0] * PXM * dt; q.wy += U0[1] * PXM * dt; } updateMotes(dt); } // rising, a little wobble
+  { const U0 = curU(time, 2); for (const q of bubs) { q.z -= (0.6 + q.r / S * 0.25) * dt; q.wx += Math.sin(time * 4 + q.ph) * 2 * S * dt + U0[0] * PXM * dt; q.wy += U0[1] * PXM * dt; } updateMotes(dt); updateCapNets(dt); } // rising, a little wobble
   bubs = bubs.filter(q => q.z > 0 && time - q.t0 < BUB_LIFE); // short-lived: no lingering trails
   for (const n of nets) n.t += dt; nets = nets.filter(n => n.t < (n.boom ? 0.7 : 0.4));
   for (const z of zaps) z.t += dt; zaps = zaps.filter(z => z.t < 0.5);
@@ -3486,7 +3578,7 @@ function drawScene() {
     { // its shadow on the sand far below: through 20 m of water it only shows once the round is close to the sand
       const hgt = clamp((SAND_D - z) / (SAND_D + TLV_H[TLV_H.length - 1]), 0, 1), so = hgt * 70 * S, sz = 1 + hgt * 0.8, kf = dScale(SAND_D), fp = proj(b.wx, b.wy, SAND_D); /* shadow at sand size: as the round comes down it shrinks onto its shadow */
       const sl = Lp * 0.6 * sz * kf * Math.max(0.35, Math.hypot(b.dx, b.dy)), sw = Rp * 1.3 * sz * kf;
-      ctx.save(); ctx.translate(fp[0] + so * 0.7 * kf, fp[1] + so * kf); ctx.rotate(Math.atan2(b.dy, b.dx)); const sa = 0.08 + 0.42 * Math.pow(1 - hgt, 2); /* faint and soft when far above the sand, dark and sharp near it */ if (sa < 0.03) { ctx.restore(); } else { ctx.fillStyle = `rgba(40,30,15,${sa})`;
+      ctx.save(); ctx.translate(fp[0] + so * 0.7 * kf, fp[1] + so * kf); ctx.rotate(Math.atan2(b.dy, b.dx)); const sa = Math.max(0.04, shadowOf(z).a); /* faint and soft when far above the sand, dark and sharp near it */ if (sa < 0.03) { ctx.restore(); } else { ctx.fillStyle = `rgba(40,30,15,${sa})`;
       rr(-sl / 2, -sw / 2, sl, sw, sw / 2); ctx.fill(); ctx.restore(); }
     }
     const hx = b.dx * Lp / 2, hy = b.dy * Lp / 2, hz = b.dz * Lp / 2 / PM;
@@ -3495,7 +3587,7 @@ function drawScene() {
     const ds = dScale(z), N = [C[0] + (N0[0] - C[0]) / kc * ds, C[1] + (N0[1] - C[1]) / kc * ds], T = [C[0] + (T0[0] - C[0]) / kc * ds, C[1] + (T0[1] - C[1]) / kc * ds];
     const vx = N[0] - T[0], vy = N[1] - T[1], l0 = Math.hypot(vx, vy), a = Math.atan2(vy, vx), rs = Rp * ds, r = Math.max(PH.minR ?? 2.4, rs), l = l0 * r / Math.max(1e-3, rs); /* much smaller toward the sand, but never below minR (ChatGPT: keep it readable) */
     const fore = clamp(Math.hypot(b.dx, b.dy), 0, 1), face = Math.sqrt(Math.max(0, 1 - fore * fore));
-    const dark = mx([88, 60, 18], fm), light = mx([255, 236, 160], fm), base = mx([204, 158, 56], fm), band = mx(hexRgb(b.seat.color), fm);
+    const NETC = b.rt === 'net', dark = mx(lit(NETC ? [70, 80, 95] : [88, 60, 18], z), fm), light = mx(lit(NETC ? [245, 250, 255] : [255, 236, 160], z), fm), base = mx(lit(NETC ? [185, 196, 208] : [204, 158, 56], z), fm), band = mx(hexRgb(b.seat.color), fm); /* body darkens as the water takes the light (red first); the player's colour stays bright */
     ctx.save(); ctx.globalAlpha = 1 - fog * 0.35;
     if (b.st === 'air') { // a short motion blur, nothing more
       const sp2 = Math.hypot(b.vx, b.vy) || 1, bl = Math.min(60 * S, sp2 * 0.03), ux = b.vx / sp2, uy = b.vy / sp2;
@@ -3516,9 +3608,11 @@ function drawScene() {
       ctx.fillStyle = `rgba(255,255,235,${0.55 * (1 - fog)})`; ctx.fillRect(l * 0.32, -r * 0.6, l * 0.5, Math.max(0.6, r * 0.22)); // the shine along its top
     };
     if (b.dz > 0) { nose(); body(); cap(); } else { cap(); body(); nose(); } // the end nearer the camera is drawn last
+    if (z > 0 && r > 1.6) { ctx.restore(); ctx.save(); drawSeatShape(seats.indexOf(b.seat), T[0], T[1], Math.max(2.2 * S, r * 0.9), '#fff'); ctx.restore(); ctx.save(); ctx.translate(T[0], T[1]); ctx.rotate(a); } // the player's shape on the back
     if (fog < 0.85) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.3 * (1 - fog); ctx.fillStyle = band; ell(l * 0.18, 0, l * 0.1 + r, r * 1.6); ctx.fill(); } // the lit band
     ctx.restore();
   }
+  drawCapNets();
   ctx.restore(); // end of the shaken view: seats and text stay still
   if (envTest()) drawEnvTest(); // under the gun, so the rulers never cover it
   for (const s of seats) if ((settings.seatInput[s.i] || 'auto') !== 'none' && !(envTest() && s.i !== 0)) drawSeat(s);
@@ -3681,9 +3775,10 @@ function drawEnvTest() {
   const s = seats[0]; if (!s || !envEnsure()) return;
   const dx = deepCam.x, dy = deepCam.y;
   envLayer = 'live'; drawEnvTestBody(); // range rings and readout, on top of the walls
+  drawNetPrediction(s);
   // live: your newest round's height / depth, written next to it
   const nb = bullets.filter(q => q.seat === s && q.zm != null).pop();
-  if (nb) { const zf = zFrac(nb.zm), x = nb.x + dx * zf + 14 * S, y = nb.y + dy * zf; ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; const t = nb.zm < 0 ? `${(-nb.zm).toFixed(1)} m above water` : `${nb.zm.toFixed(1)} m deep`; ctx.lineWidth = 3 * S; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(t, x, y); ctx.fillStyle = nb.zm < 0 ? '#fff' : '#9fdcff'; ctx.fillText(t, x, y); ctx.restore(); }
+  if (nb) { const zf = zFrac(nb.zm), x = nb.x + dx * zf + 14 * S, y = nb.y + dy * zf; ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; const t = nb.zm < 0 ? `${(-nb.zm).toFixed(1)} m above water` : `${nb.zm.toFixed(1)} m deep · ${layerOf(nb.zm)}`; ctx.lineWidth = 3 * S; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(t, x, y); ctx.fillStyle = nb.zm < 0 ? '#fff' : '#9fdcff'; ctx.fillText(t, x, y); ctx.restore(); }
 }
 function drawEnvTestBody() {
   // ONE GUN (P1) and a measuring box: the sand walls are covered by rulers in metres measured from the gun,
@@ -3853,14 +3948,14 @@ function drawEnvTestBody() {
     ctx.fillStyle = '#dfe8f2'; ctx.font = `700 ${10 * S}px system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     ctx.fillText(`side view · ${SAND_D} m deep · ${maxD.toFixed(0)} m across · - - - firing line`, x0 + 6 * S, y0 + 3 * S);
     { // TESTING DASHBOARD: the last shot of this gun - prediction (still water, no drift) against what really happened
-      const b = s.dashB, dh = 84 * S, dy0 = y0 - dh - 6 * S, PM = PXM, f0 = [Math.cos(aim), Math.sin(aim)], rel = pt => { const dx = pt[0] - pv.x / PM, dy = pt[1] - pv.y / PM; return [dx * f0[0] + dy * f0[1], -dx * f0[1] + dy * f0[0]]; };
+      const b = s.dashB, dh = 97 * S, dy0 = y0 - dh - 6 * S, PM = PXM, f0 = [Math.cos(aim), Math.sin(aim)], rel = pt => { const dx = pt[0] - pv.x / PM, dy = pt[1] - pv.y / PM; return [dx * f0[0] + dy * f0[1], -dx * f0[1] + dy * f0[0]]; };
       ctx.fillStyle = 'rgba(8,16,28,.82)'; ctx.fillRect(x0, dy0, bw, dh); ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.strokeRect(x0, dy0, bw, dh);
       ctx.font = `600 ${9.5 * S}px system-ui, sans-serif`; ctx.fillStyle = '#ffd34d'; ctx.fillText('dashboard · last shot (out = along your aim, side = + right)', x0 + 6 * S, dy0 + 4 * S); ctx.fillStyle = '#dfe8f2';
       const U = curU(time, 2), L = [];
       if (b) {
         const now = [b.wx / PM, b.wy / PM, b.z], v = Math.hypot(b.vxw, b.vyw, b.vz), done = b.life <= 0 || b.hitDead, pe = b.pred && b.pred[b.pred.length - 1], r0 = rel(now), P2 = phys();
         L.push(`gun ${(b.th0 * 180 / PI).toFixed(0)}° down · heading ${(b.yaw * 180 / PI).toFixed(0)}° · launch ${P2.air} m/s · now ${v.toFixed(1)} m/s` + (b.v0w ? ` · momentum ${Math.round(Math.hypot(b.vxw, b.vyw, b.vz) / b.v0w * 100)}%` : ''));
-        L.push(`entry ${b.entryW ? rel(b.entryW)[0].toFixed(1) + ' m out' : '-'} · ${done ? 'ended' : 'now'} ${Math.max(0, b.z).toFixed(1)} m deep, ${r0[0].toFixed(1)} m out, side ${r0[1].toFixed(2)} m`);
+        L.push(`layer: ${layerOf(b.z)}` + (b.rt === 'net' ? ` · net set to open at ${b.deployZ.toFixed(1)} m` : '')); L.push(`entry ${b.entryW ? rel(b.entryW)[0].toFixed(1) + ' m out' : '-'} · ${done ? 'ended' : 'now'} ${Math.max(0, b.z).toFixed(1)} m deep, ${r0[0].toFixed(1)} m out, side ${r0[1].toFixed(2)} m`);
         if (pe) { const rp = rel(pe), err = done ? Math.hypot(now[0] - pe[0], now[1] - pe[1], now[2] - pe[2]) : null, off = distToPath(now, b.pred); L.push(`predicted end ${rp[0].toFixed(1)} m out, side ${rp[1].toFixed(2)}, ${pe[2].toFixed(1)} m deep · ${done ? 'actual end ' + r0[0].toFixed(1) + ' m out, side ' + r0[1].toFixed(2) : 'in flight'}`); L.push(b.offView ? 'left the view before the sand (not a prediction test)' : b.hitDead ? 'hit a target: stopped there (obstructed shot, not a prediction test)' : done ? `prediction error ${err.toFixed(2)} m · off the predicted line ${off.toFixed(2)} m (${off <= (P2.tol ?? 0.75) ? 'within' : 'outside'} ${P2.tol ?? 0.75} m)` : `off the predicted line now ${off.toFixed(2)} m`); }
       } else L.push('fire to fill in the dashboard');
       L.push(`current now ${Math.hypot(U[0], U[1]).toFixed(2)} m/s toward ${((Math.atan2(U[1], U[0]) * 180 / PI + 360) % 360).toFixed(0)}° (0 = right, 90 = down the screen)`);
@@ -3884,7 +3979,7 @@ function drawEnvTestBody() {
   if (phys().guides) lines.forEach((ln, j) => { ctx.strokeStyle = j ? s.color : 'rgba(255,255,255,.8)'; ctx.beginPath(); ln.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); });
   ctx.setLineDash([]);
   ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(14,24,38,.85)'; ctx.fillRect(W / 2 - 330 * S, 36 * S, 660 * S, 20 * S); ctx.fillStyle = '#fff';
-  ctx.fillText(`${SAND_D} m ${poolIdx ? 'deep' : 'pond'} · turret ${TLV_NAME[tl]} (${TLV_H[tl]} m up) · gun ${av >= 0 ? Math.round(av) + '° down' : Math.round(-av) + '° up'} · ${sg.out ? 'flies out over the far side' : `splash at ${sg.water.toFixed(1)} m · then ${sg.under.toFixed(1)} m under water · ${sg.dead ? `dies about ${sg.land.toFixed(1)} m out, ${sg.deadZ.toFixed(1)} m deep (${Math.round(phys().run * 100)}-${Math.round(Math.max(phys().run, phys().runHi) * 100)}% of the way)` : `lands at ${sg.land.toFixed(1)} m`}`}  ·  Space fire · arrows aim (← → turn, ↑ further, ↓ steeper) · Z turret · V pool · B camera · L targets`, W / 2, 46 * S);
+  ctx.fillText(`${SAND_D} m ${poolIdx ? 'deep' : 'pond'} · turret ${TLV_NAME[tl]} (${TLV_H[tl]} m up) · gun ${av >= 0 ? Math.round(av) + '° down' : Math.round(-av) + '° up'} · ${sg.out ? 'flies out over the far side' : `splash at ${sg.water.toFixed(1)} m · then ${sg.under.toFixed(1)} m under water · ${sg.dead ? `dies about ${sg.land.toFixed(1)} m out, ${sg.deadZ.toFixed(1)} m deep (${Math.round(phys().run * 100)}-${Math.round(Math.max(phys().run, phys().runHi) * 100)}% of the way)` : `lands at ${sg.land.toFixed(1)} m`}`}  ·  Space fire · arrows aim (← → turn, ↑ further, ↓ steeper) · ${(phys().rtype || 'bullet') === 'net' ? 'N open net now · ' : ''}Z turret · V pool · B camera · L targets`, W / 2, 46 * S);
   { const t = `Targets: ${tScore.hits} hits from ${tScore.shots} shots${tScore.shots ? ` (${Math.round(tScore.hits / tScore.shots * 100)}%)` : ''}${tScore.last ? '  ·  ' + tScore.last : ''}`; ctx.fillStyle = 'rgba(14,24,38,.85)'; ctx.fillRect(W / 2 - 200 * S, 60 * S, 400 * S, 20 * S); ctx.fillStyle = '#ffd86a'; ctx.fillText(t, W / 2, 70 * S); }
   }
   ctx.restore();
