@@ -438,7 +438,7 @@ const V_AIR = 12.3, TAU_W = 0.28, SINK_V = 5;
 // wall rebound, round size and bubble density. Drawing and feel only.
 // air: muzzle speed (m/s); keep: share of speed kept going into the water; drag: seconds for the water to take ~63% of
 // its speed; sink: settling speed after it hits something; zeroG: no gravity and no drag (pure geometry check)
-const PHYS_DEF = {steepFrom: 60, steepCut: 0.85, air: 30, keep: 0.8, drag: 2, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, line: true}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
+const PHYS_DEF = {steepFrom: 60, steepCut: 0.85, air: 30, keep: 0.8, drag: 2, hdrag: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, line: true}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
 let PHC = null; const phys = () => PHC || (PHC = Object.assign({}, PHYS_DEF, settings.phys || {}));
 let bubs = []; const BUB_LIFE = 1.4; // bubbles: world particles rising to the surface, gone within 1.4 s
 // PRACTICE TARGETS (test mode): five bullseyes hanging in the water at different depths and distances. A round that
@@ -514,7 +514,7 @@ function physPanel() {
   if (!el) {
     el = document.createElement('div'); el.id = 'physPanel';
     el.style.cssText = 'position:fixed;right:64px;bottom:14px;z-index:30;background:rgba(10,18,30,.88);color:#dfe8f2;font:600 12px system-ui,sans-serif;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:6px 10px;max-width:260px';
-    const rows = [['depth', 'Pool depth (m)', 3, 40, 1], ['cam', 'Camera height (m)', 10, 90, 1], ['steepFrom', 'Steep punch starts at (°)', 30, 89, 1], ['steepCut', 'Steep punch strength', 0, 1, 0.01], ['air', 'Muzzle speed (m/s)', 8, 60, 1], ['keep', 'Speed kept into water', 0.2, 1, 0.01], ['drag', 'Water drag (s)', 0.2, 8, 0.1], ['sink', 'Sinking after a hit (m/s)', 1, 12, 0.1], ['rebound', 'Wall rebound', 0, 0.6, 0.01], ['size', 'Round size', 0.6, 2, 0.05], ['bubbles', 'Bubbles', 0, 3, 0.1]];
+    const rows = [['depth', 'Pool depth (m)', 3, 40, 1], ['cam', 'Camera height (m)', 10, 90, 1], ['steepFrom', 'Steep punch starts at (°)', 30, 89, 1], ['steepCut', 'Steep punch strength', 0, 1, 0.01], ['air', 'Muzzle speed (m/s)', 8, 60, 1], ['keep', 'Speed kept into water', 0.2, 1, 0.01], ['drag', 'Water drag (s)', 0.2, 8, 0.1], ['hdrag', 'Sideways stop in water (s, lower = tighter)', 0.05, 2, 0.05], ['sink', 'Sinking after a hit (m/s)', 1, 12, 0.1], ['rebound', 'Wall rebound', 0, 0.6, 0.01], ['size', 'Round size', 0.6, 2, 0.05], ['bubbles', 'Bubbles', 0, 3, 0.1]];
     el.innerHTML = '<button id="physTog" style="background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:2px 0">Physics ▸</button><div id="physBody" style="display:none;margin-top:4px"></div>';
     document.body.appendChild(el);
     const body = el.querySelector('#physBody'), P = phys();
@@ -557,7 +557,7 @@ function physStep(b, dt, P) {
   const PM = PX_M * S, g = P.zeroG ? 0 : 1, ev = {};
   const pz = b.z;
   if (b.st === 'air') b.vz += G_AIR * g * dt;
-  else if (b.st === 'water') { if (!P.zeroG) { const e = Math.exp(-dt / P.drag); b.vxw *= e; b.vyw *= e; b.vz = b.vz * e + G_WATER * P.drag * (1 - e); } }
+  else if (b.st === 'water') { if (!P.zeroG) { const e = Math.exp(-dt / P.drag), eh = Math.exp(-dt / Math.max(0.02, P.hdrag)); b.vxw *= eh; b.vyw *= eh; b.vz = b.vz * e + G_WATER * P.drag * (1 - e); /* water brakes sideways speed hard (hdrag): rounds go down near their splash */ } }
   else if (b.z < 0) b.vz += G_AIR * g * dt; // knocked off a wall above the water: drops
   else if (!P.zeroG) { const e = Math.exp(-dt / 0.35); b.vxw *= e; b.vyw *= e; b.vz = b.vz * e + P.sink * (1 - e); }
   let nx = b.wx + b.vxw * PM * dt, ny = b.wy + b.vyw * PM * dt, nz = b.z + b.vz * dt;
