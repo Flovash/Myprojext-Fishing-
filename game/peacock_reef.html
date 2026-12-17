@@ -392,9 +392,9 @@ const SHELF1 = y => W / 3 + Math.sin(y * 0.012) * 18 * S + Math.sin(y * 0.031 + 
 const SHELF2 = y => W * 2 / 3 + Math.sin(y * 0.01 + 2) * 20 * S + Math.sin(y * 0.027) * 9 * S;
 const TRENCH_X = y => W * 0.83 + Math.sin(y * 0.007 + 0.5) * W * 0.022 + Math.sin(y * 0.023) * 8 * S;
 const TRENCH_W = y => W * 0.045 + Math.sin(y * 0.015) * 6 * S;
-const FLOOR_K = [0.9, 0.78, 0.64]; // how big each shelf floor looks from above: deeper = smaller, toward the centre
+const FLOOR_K = [0.84, 0.84, 0.84]; // one flat sand floor; how big it looks from above (deeper = smaller, toward the centre)
 const floorAt = (x, y, k) => [W / 2 + (x - W / 2) * k, H / 2 + (y - H / 2) * k];
-function floorDepth(x, y) { return Math.abs(x - TRENCH_X(y)) < TRENCH_W(y) ? 3 : x < SHELF1(y) ? 0 : x < SHELF2(y) ? 1 : 2; }
+function floorDepth(x, y) { return 0; } // all sand, one depth (the shelves and trench are kept in git history: commit 28b7221)
 function drawBackground() {
   bg.width = cv.width; bg.height = cv.height;
   // THE TRENCH. The bed is a crack in the sea floor far below: shelves on both sides falling away into a black rift in
@@ -407,72 +407,33 @@ function drawBackground() {
   for (let i = 0; i < 2512; i++) Math.random();
   const wall = 78 * S; // width of the near cliff tops on the left and right
   const GLOW = ['40,224,255', '155,92,255', '57,255,160', '255,63,164'];
-  // THE BOX, in perspective. We look straight down into a deep tank from above its centre: anything deeper is drawn
-  // closer to the centre and smaller (k = how big it looks at that depth). The screen edges are the top of the walls.
-  const cx = W / 2, cy = H / 2, PJ = (x, y, k) => [cx + (x - cx) * k, cy + (y - cy) * k];
-  const SHELF_COL = [['#9cc3b0', '#86b1a2'], ['#5b8c92', '#4d7b84'], ['#2e5468', '#264759']]; // sand seen through ever more water
-  const xa = (k, y) => k === 0 ? -2 : k === 1 ? SHELF1(y) : SHELF2(y), xb = (k, y) => k === 0 ? SHELF1(y) : k === 1 ? SHELF2(y) : W + 2;
-  b.fillStyle = '#020814'; b.fillRect(0, 0, W, H);
-  // one shelf floor: drawn flat, then shrunk toward the centre by its depth
-  const floor = k => {
-    b.save(); b.translate(cx, cy); b.scale(FLOOR_K[k], FLOOR_K[k]); b.translate(-cx, -cy);
-    b.beginPath(); b.moveTo(xa(k, -4), -4); for (let y = -4; y <= H + 8; y += 8) b.lineTo(xa(k, y), y); for (let y = H + 8; y >= -8; y -= 8) b.lineTo(xb(k, y), y); b.closePath(); b.clip();
-    const g = b.createLinearGradient(0, 0, 0, H); g.addColorStop(0, SHELF_COL[k][0]); g.addColorStop(0.5, SHELF_COL[k][1]); g.addColorStop(1, SHELF_COL[k][0]);
-    b.fillStyle = g; b.fillRect(-10, -10, W + 20, H + 20);
-    for (let i = 0; i < 3500; i++) { const x = rr(0, W), y = rr(0, H); b.fillStyle = R() < 0.5 ? `rgba(255,245,215,${[0.22, 0.12, 0.07][k]})` : `rgba(40,50,40,${[0.18, 0.12, 0.08][k]})`; b.fillRect(x, y, rr(0.8, 1.8) * S, rr(0.8, 1.8) * S); }
-    for (let i = 0; i < 90; i++) { const y0 = rr(0, H), x0 = rr(0, W), len = rr(30, 90) * S, pts = []; for (let j = 0; j <= 6; j++) pts.push([x0 + len * j / 6, y0 + Math.sin(j * 1.1 + i) * 4 * S]); brush(pts, rr(1, 2.2) * S, `rgba(255,248,225,${[0.3, 0.16, 0.08][k]})`, 'both', b); brush(pts.map(([x, y]) => [x, y + 2 * S]), rr(0.8, 1.6) * S, `rgba(40,60,50,${[0.2, 0.12, 0.06][k]})`, 'both', b); }
-    for (let i = 0; i < 80; i++) { const x = rr(0, W), y = rr(0, H), r = rr(3, 12) * S, lit = [0.5, 0.3, 0.15][k]; const sg = b.createRadialGradient(x - r * 0.3, y - r * 0.4, 0, x, y, r); sg.addColorStop(0, `rgba(170,215,240,${lit})`); sg.addColorStop(1, 'rgba(4,14,30,.55)'); b.fillStyle = sg; b.beginPath(); b.ellipse(x, y, r, r * rr(0.6, 0.9), rr(0, PI), 0, TAU); b.fill(); }
-    if (k < 2) for (let i = 0; i < 30; i++) { const x = rr(0, W), y = rr(0, H), c = GLOW[(R() * GLOW.length) | 0]; for (let n = 0; n < 5; n++) { const a2 = rr(0, TAU), len = rr(6, 16) * S; brush([[x, y], [x + Math.cos(a2) * len * 0.5, y + Math.sin(a2) * len * 0.5], [x + Math.cos(a2) * len, y + Math.sin(a2) * len]], rr(1, 2) * S, `rgba(${c},${k ? 0.35 : 0.6})`, 'end', b); } }
-    // a faint 1-metre grid on the floor, so its size and depth read at a glance
-    b.strokeStyle = `rgba(255,255,255,${[0.1, 0.08, 0.06][k]})`; b.lineWidth = 1 * S;
-    for (let x = 0; x <= W; x += 60 * S) { b.beginPath(); b.moveTo(x, 0); b.lineTo(x, H); b.stroke(); }
-    for (let y = 0; y <= H; y += 60 * S) { b.beginPath(); b.moveTo(0, y); b.lineTo(W, y); b.stroke(); }
-    b.restore();
-  };
-  // a wall between two depths along a line of points (x,y): a band from depth kTop to kBot, with depth lines on it
-  const wallBand = (pts, kTop, kBot, col0, col1) => {
-    const top = pts.map(([x, y]) => PJ(x, y, kTop)), bot = pts.map(([x, y]) => PJ(x, y, kBot));
-    b.beginPath(); top.forEach(([x, y], i) => i ? b.lineTo(x, y) : b.moveTo(x, y)); for (let i = bot.length - 1; i >= 0; i--) b.lineTo(bot[i][0], bot[i][1]); b.closePath();
-    const [tx, ty] = top[(top.length / 2) | 0], [bx, by] = bot[(bot.length / 2) | 0], g = b.createLinearGradient(tx, ty, bx, by); g.addColorStop(0, col0); g.addColorStop(1, col1);
-    b.fillStyle = g; b.fill();
-    b.save(); b.clip();
-    // depth lines: rings at even steps down the wall
-    for (let i = 1; i < 6; i++) { const kk = kTop + (kBot - kTop) * i / 6, ln = pts.map(([x, y]) => PJ(x, y, kk)); brush(ln, 1.2 * S, `rgba(170,220,250,${0.32 - i * 0.035})`, 'none', b); }
-    // grid lines running straight down the wall
-    for (let i = 0; i < pts.length; i += 6) { const [x1, y1] = top[i], [x2, y2] = bot[i]; b.strokeStyle = 'rgba(170,220,250,.16)'; b.lineWidth = 1 * S; b.beginPath(); b.moveTo(x1, y1); b.lineTo(x2, y2); b.stroke(); }
-    b.restore();
-    brush(top, 1.6 * S, 'rgba(190,235,255,.35)', 'none', b); // the lit top edge
-  };
-  const line = (fx, y0, y1) => { const p = []; for (let y = y0; y <= y1; y += 8) p.push([fx(y), y]); return p; };
-  // deepest first: the deep shelf, the trench in it, then the lower shelf and the cliff up to the shallow shelf
-  floor(2);
-  // the trench: an opening in the deep floor, black, with its far wall dropping away into nothing
-  {
-    const k2 = FLOOR_K[2], kd = FLOOR_K[2] * 0.55, L = line(y => TRENCH_X(y) - TRENCH_W(y), -8, H + 8), Rr = line(y => TRENCH_X(y) + TRENCH_W(y), -8, H + 8);
-    b.beginPath(); L.map(([x, y]) => PJ(x, y, k2)).forEach(([x, y], i) => i ? b.lineTo(x, y) : b.moveTo(x, y)); Rr.map(([x, y]) => PJ(x, y, k2)).reverse().forEach(([x, y]) => b.lineTo(x, y)); b.closePath();
-    b.fillStyle = '#000005'; b.fill(); b.save(); b.clip();
-    wallBand(Rr, k2, kd, '#1b3a55', 'rgba(0,0,6,1)'); // the wall facing us
-    for (let i = 0; i < 50; i++) { const y = rr(0, H), [x, yy] = PJ(TRENCH_X(y) + rr(-0.5, 0.5) * TRENCH_W(y), y, k2 * rr(0.6, 0.95)), r = rr(0.8, 2) * S, c = GLOW[(R() * GLOW.length) | 0], gg = b.createRadialGradient(x, yy, 0, x, yy, r * 4); gg.addColorStop(0, `rgba(${c},${rr(0.4, 0.8)})`); gg.addColorStop(1, `rgba(${c},0)`); b.fillStyle = gg; b.fillRect(x - r * 4, yy - r * 4, r * 8, r * 8); }
-    b.restore();
-    for (const side of [L, Rr]) { b.save(); b.shadowColor = 'rgba(40,224,255,.8)'; b.shadowBlur = 14 * S; brush(side.map(([x, y]) => PJ(x, y, k2)), 1.8 * S, 'rgba(120,220,255,.55)', 'none', b); b.restore(); }
+  // ALL SAND. A sandy box seen from above its centre: one flat sand floor, and sand walls sloping down to it from the
+  // screen edge. Nothing else, so the shots and where they land are easy to read.
+  const cx = W / 2, cy = H / 2, k = FLOOR_K[0], PJ = (x, y) => [cx + (x - cx) * k, cy + (y - cy) * k];
+  const [fx0, fy0] = PJ(0, 0), [fx1, fy1] = PJ(W, H);
+  // walls: four sand slopes, lit from the top left, darker toward the floor
+  const wallQ = (pts, light) => { b.beginPath(); pts.forEach(([x, y], i) => i ? b.lineTo(x, y) : b.moveTo(x, y)); b.closePath(); b.fillStyle = `rgb(${Math.round(150 + 60 * light)},${Math.round(135 + 55 * light)},${Math.round(100 + 45 * light)})`; b.fill(); };
+  wallQ([[0, 0], [W, 0], [fx1, fy0], [fx0, fy0]], 0.75);   // top wall
+  wallQ([[0, H], [W, H], [fx1, fy1], [fx0, fy1]], 0.25);   // bottom wall
+  wallQ([[0, 0], [0, H], [fx0, fy1], [fx0, fy0]], 0.9);    // left wall
+  wallQ([[W, 0], [W, H], [fx1, fy1], [fx1, fy0]], 0.1);    // right wall
+  // shade each wall toward the floor
+  for (const [x0, y0, x1, y1] of [[cx, 0, cx, fy0], [cx, H, cx, fy1], [0, cy, fx0, cy], [W, cy, fx1, cy]]) {
+    const g = b.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(40,30,15,.28)');
+    b.fillStyle = g;
+    if (y0 === 0) b.fillRect(0, 0, W, fy0); else if (y0 === H) b.fillRect(0, fy1, W, H - fy1); else if (x0 === 0) b.fillRect(0, 0, fx0, H); else b.fillRect(fx1, 0, W - fx1, H);
   }
-  floor(1);
-  brush(line(SHELF2, -8, H + 8).map(([x, y]) => PJ(x, y, FLOOR_K[1])), 2.4 * S, 'rgba(190,235,255,.5)', 'none', b); // lip where the lower shelf drops to the deep one
-  wallBand(line(SHELF1, -8, H + 8), FLOOR_K[0], FLOOR_K[1], '#4f7f8c', '#1e3f52'); // the cliff from the shallow shelf down to the lower one, facing us
-  floor(0);
-  // the four walls of the box, from the top edge (the screen edge) down to the floor below each part
-  const WC = ['#30506a', '#0b1a2c'];
-  wallBand(line(() => -2, -8, H + 8), 1, FLOOR_K[0], WC[0], WC[1]);           // left wall
-  wallBand(line(() => W + 2, -8, H + 8), 1, FLOOR_K[2], WC[0], WC[1]);        // right wall
-  for (let k = 0; k < 3; k++) for (const yEdge of [-2, H + 2]) {             // top and bottom walls, one band per shelf
-    const x0 = xa(k, yEdge), x1 = xb(k, yEdge), p = []; for (let x = x0; x <= x1; x += 8) p.push([x, yEdge]);
-    wallBand(p, 1, FLOOR_K[k], WC[0], WC[1]);
-  }
-  // where the walls step down between shelves, the side faces of the cliffs on the top and bottom walls
-  for (const yEdge of [-2, H + 2]) for (const [fx, ka, kb] of [[SHELF1, 0, 1], [SHELF2, 1, 2]]) {
-    const x = fx(yEdge), [ax, ay] = PJ(x, yEdge, FLOOR_K[ka]), [bx2, by2] = PJ(x, yEdge, FLOOR_K[kb]), [tx, ty] = PJ(x, yEdge, 1);
-    b.strokeStyle = 'rgba(190,235,255,.25)'; b.lineWidth = 1.4 * S; b.beginPath(); b.moveTo(tx, ty); b.lineTo(ax, ay); b.lineTo(bx2, by2); b.stroke();
-  }
+  // the floor
+  const fg = b.createRadialGradient(cx, cy, 0, cx, cy, Math.max(fx1 - fx0, fy1 - fy0) * 0.7); fg.addColorStop(0, '#e2cf9e'); fg.addColorStop(1, '#cdb682');
+  b.fillStyle = fg; b.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+  b.save(); b.beginPath(); b.rect(fx0, fy0, fx1 - fx0, fy1 - fy0); b.clip();
+  for (let i = 0; i < 9000; i++) { const x = rr(fx0, fx1), y = rr(fy0, fy1); b.fillStyle = R() < 0.5 ? 'rgba(255,250,230,.35)' : 'rgba(120,95,55,.22)'; b.fillRect(x, y, rr(0.8, 1.8) * S, rr(0.8, 1.8) * S); }
+  for (let i = 0; i < 160; i++) { const y0 = rr(fy0, fy1), x0 = rr(fx0, fx1), len = rr(40, 110) * S, pts = []; for (let j = 0; j <= 6; j++) pts.push([x0 + len * j / 6, y0 + Math.sin(j * 1.1 + i) * 4 * S]); brush(pts, rr(1.2, 2.4) * S, 'rgba(255,250,232,.45)', 'both', b); brush(pts.map(([x, y]) => [x, y + 2.2 * S]), rr(0.9, 1.7) * S, 'rgba(130,100,55,.25)', 'both', b); }
+  b.restore();
+  // sand grains on the walls too, and the crease where the walls meet the floor
+  for (let i = 0; i < 4000; i++) { const x = rr(0, W), y = rr(0, H); if (x > fx0 && x < fx1 && y > fy0 && y < fy1) continue; b.fillStyle = R() < 0.5 ? 'rgba(255,250,230,.3)' : 'rgba(110,85,45,.2)'; b.fillRect(x, y, rr(0.8, 1.6) * S, rr(0.8, 1.6) * S); }
+  b.strokeStyle = 'rgba(110,85,45,.35)'; b.lineWidth = 1.5 * S; b.strokeRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+  for (const [x, y] of [[0, 0], [W, 0], [0, H], [W, H]]) { const [px2, py2] = PJ(x, y); b.beginPath(); b.moveTo(x, y); b.lineTo(px2, py2); b.stroke(); } // wall corners
   // finish the bed: soften it (depth of field) and lay a cold water wash over it
   const m = 36 * S; // parallax margin: the bed is built this much larger on every side
   bgBed.width = Math.round((W + 2 * m) * DPR); bgBed.height = Math.round((H + 2 * m) * DPR);
@@ -480,7 +441,7 @@ function drawBackground() {
   bd.filter = `blur(${Math.max(1, 1.8 * S * DPR).toFixed(1)}px)`; bd.drawImage(bedRaw, 0, 0, bgBed.width, bgBed.height); bd.filter = 'none';
   bd.setTransform(DPR, 0, 0, DPR, 0, 0); bd.translate(m, m);
   const wc = bd.createLinearGradient(0, 0, W, 0);
-  wc.addColorStop(0, 'rgba(8,40,70,.08)'); wc.addColorStop(0.5, 'rgba(4,16,36,.18)'); wc.addColorStop(1, 'rgba(2,8,22,.3)');
+  wc.addColorStop(0, 'rgba(20,90,120,.12)'); wc.addColorStop(0.5, 'rgba(20,90,120,.12)'); wc.addColorStop(1, 'rgba(20,90,120,.12)');
   bd.fillStyle = wc; bd.fillRect(-m, -m, W + 2 * m, H + 2 * m);
 
   // ---- at the surface: the rim of the box all round the screen edge ----
@@ -2920,7 +2881,7 @@ function drawScene() {
 // water (inner ring) and where they land on the sand (outer ring)
 function drawEnvTest() {
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `800 ${14 * S}px "Zen Kaku Gothic New", sans-serif`;
-  const y = H / 2, lab = [['SHALLOW SHELF', '≈ 5 m', (SHELF1(y)) / 2], ['LOWER SHELF', '≈ 20 m', (SHELF1(y) + SHELF2(y)) / 2], ['DEEP SHELF', '≈ 60 m', (SHELF2(y) + TRENCH_X(y) - TRENCH_W(y)) / 2], ['TRENCH', 'bottomless', TRENCH_X(y)]];
+  const y = H / 2, lab = [['SAND FLOOR', '', W / 2]];
   for (const [n, d, x] of lab) { ctx.lineWidth = 4 * S; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(n, x, y - 9 * S); ctx.strokeText(d, x, y + 9 * S); ctx.fillStyle = '#fff'; ctx.fillText(n, x, y - 9 * S); ctx.fillStyle = '#bfefff'; ctx.fillText(d, x, y + 9 * S); }
   ctx.setLineDash([6 * S, 6 * S]); ctx.lineWidth = 1.5 * S;
   for (const s of seats) {
