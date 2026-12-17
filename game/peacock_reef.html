@@ -545,11 +545,11 @@ function physStep(b, dt, P) {
       }
     }
   }
-  if ((nx < 0 || nx > W || ny < 0 || ny > H) && nz < 0) { // above the water there is no wall: it flies out over the rim
+  if (P.walls && (nx < 0 || nx > W || ny < 0 || ny > H) && nz < 0) { // pool mode: above the water there is no wall, it flies out over the rim
     const tt = Math.min(nx < 0 ? b.wx / (b.wx - nx) : nx > W ? (W - b.wx) / (nx - b.wx) : 1, ny < 0 ? b.wy / (b.wy - ny) : ny > H ? (H - b.wy) / (ny - b.wy) : 1);
     b.wx += (nx - b.wx) * tt; b.wy += (ny - b.wy) * tt; b.z += (nz - b.z) * tt; b.st = 'out'; ev.out = true; return ev;
   }
-  if (nx < 0 || nx > W || ny < 0 || ny > H) { // a pool wall (under water): the exact point and the wall's normal
+  if (P.walls && (nx < 0 || nx > W || ny < 0 || ny > H)) { // pool mode only: a wall (under water), the exact point and its normal. Open water has no walls.
     const iX = nx < 0 ? 1 : nx > W ? -1 : 0, iY = ny < 0 ? 1 : ny > H ? -1 : 0, vn = b.vxw * iX + b.vyw * iY;
     nx = clamp(nx, 0.5, W - 0.5); ny = clamp(ny, 0.5, H - 0.5);
     if (b.st !== 'sink') { // the hit: ~92% of its speed gone, a small kick back off the wall, then it sinks beside it
@@ -2333,6 +2333,7 @@ function update(dt) {
         for (const kk in e1) if (!ev[kk]) ev[kk] = e1[kk];
         if (e1.out || e1.floor) break;
       }
+      if (b.x < -80 * S || b.x > W + 80 * S || b.y < -80 * S || b.y > H + 80 * S) { b.life = 0; continue; } // swam off the edge of the view: gone
       if (ev.out) { const q = proj(b.wx, b.wy, 0); if (chips.length < 60) chips.push({x: q[0], y: q[1], t0: time, c: b.seat.color}); b.life = 0; continue; } // over the rim and gone
       const entered = !!ev.entered, nx = b.wx, ny = b.wy, nz = b.z, PM = PX_M * S;
       if (entered) { b.wet = true; b.wetT = time; }
