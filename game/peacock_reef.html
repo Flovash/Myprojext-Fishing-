@@ -3,13 +3,13 @@
 <title>Peacock Reef</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
 :root{
-  --abyss:#03161f; --panel:#0b2a35; --panel-2:#123b48; --line:#2a5a66;
-  --gold:#ffc94a; --coral:#ff6f5b; --peacock:#1fc8b4; --text:#e8f6f4; --muted:#93b9b8;
-  --display:"Bungee","Arial Black",Impact,system-ui,sans-serif;
-  --ui:"Baloo 2","Trebuchet MS",system-ui,sans-serif;
+  --abyss:#1b1915; --panel:#26231e; --panel-2:#312d26; --line:#5a5243;
+  --gold:#e0b04a; --coral:#d9452b; --peacock:#7fae96; --text:#f1ead8; --muted:#b8ad92;
+  --display:"Yuji Syuku","Hiragino Mincho ProN",serif;
+  --ui:"Zen Kaku Gothic New","Hiragino Sans",system-ui,sans-serif;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -22,14 +22,14 @@ button,select,input{font:inherit;color:inherit}
 button{cursor:pointer;border:1px solid var(--line);background:var(--panel-2);border-radius:10px;padding:8px 16px;font-weight:700}
 button:hover{border-color:var(--peacock)}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-button.primary{background:var(--gold);color:#2a1a00;border-color:var(--gold)}
+button.primary{background:var(--gold);color:#241a08;border-color:var(--gold)}
 button.primary:hover{filter:brightness(1.08)}
 .dock{position:absolute;right:calc(10px + env(safe-area-inset-right, 0px));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px;z-index:5}
-.dock button{width:42px;height:42px;padding:0;display:grid;place-items:center;border-radius:50%;background:rgba(11,42,53,.78);backdrop-filter:blur(4px)}
+.dock button{width:42px;height:42px;padding:0;display:grid;place-items:center;border-radius:50%;background:rgba(30,27,22,.8);backdrop-filter:blur(4px)}
 .dock svg{width:20px;height:20px;fill:none;stroke:var(--text);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .dock button[aria-pressed="false"] svg{stroke:var(--muted)}
 .overlay{position:absolute;inset:0;display:grid;place-items:center;padding:16px;z-index:10}
-.card{width:100%;max-width:640px;max-height:100%;overflow:auto;background:rgba(8,33,42,.94);border:1px solid var(--line);border-radius:18px;padding:24px;backdrop-filter:blur(8px);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.card{width:100%;max-width:640px;max-height:100%;overflow:auto;background:rgba(30,27,22,.95);border:1px solid var(--line);border-radius:18px;padding:24px;backdrop-filter:blur(8px);box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .eyebrow{margin:0;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--peacock);font-weight:700}
 h1{font-family:var(--display);font-weight:400;font-size:clamp(34px,8vw,56px);line-height:1.05;margin:6px 0 10px;color:var(--gold);text-shadow:0 3px 0 #a5560f,0 0 24px rgba(255,201,74,.35);text-wrap:balance}
 .lede{margin:0 0 16px;max-width:62ch}
@@ -37,9 +37,9 @@ h1{font-family:var(--display);font-weight:400;font-size:clamp(34px,8vw,56px);lin
 .howto div{background:var(--panel-2);border-radius:12px;padding:10px 12px;min-width:0}
 .howto b{display:block;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}
 .howto span{font-size:14px;color:var(--muted)}
-kbd{font-family:var(--ui);font-weight:700;background:#0a222b;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;color:var(--text);font-size:13px}
+kbd{font-family:var(--ui);font-weight:700;background:#221f1a;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;color:var(--text);font-size:13px}
 .groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:0 0 18px;padding:0;list-style:none}
-.groups li{font-size:13px;background:#0a222b;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:var(--muted)}
+.groups li{font-size:13px;background:#221f1a;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:var(--muted)}
 .groups li b{display:flex;align-items:center;gap:6px;color:var(--text);font-size:14px}
 .groups li i{width:12px;height:12px;border-radius:50%;border:2px solid currentColor;flex:none}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
@@ -53,11 +53,11 @@ h3{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:var(--peaco
 .field{display:flex;flex-direction:column;gap:4px;min-width:0}
 .field label{font-size:14px;font-weight:700}
 select,input[type=range]{width:100%}
-select{background:#0a222b;border:1px solid var(--line);border-radius:8px;padding:7px 10px}
-.check{flex-direction:row;align-items:center;gap:10px;background:#0a222b;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+select{background:#221f1a;border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+.check{flex-direction:row;align-items:center;gap:10px;background:#221f1a;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .check input{width:20px;height:20px;accent-color:var(--gold)}
 .seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
-.seat{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#0a222b;border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-width:0}
+.seat{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#221f1a;border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-width:0}
 .seat .dot{width:14px;height:14px;border-radius:50%;flex:none}
 .seat .nm{font-weight:800;min-width:56px}
 .seat .pos{font-size:12px;color:var(--muted);display:block;font-weight:500}
@@ -66,12 +66,12 @@ select{background:#0a222b;border:1px solid var(--line);border-radius:8px;padding
 .seat .cr b{color:var(--gold);font-variant-numeric:tabular-nums}
 .seat .cr button{padding:3px 14px}
 .pads{display:flex;flex-direction:column;gap:8px}
-.pad{background:#0a222b;border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.pad{background:#221f1a;border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
 .pad .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lamps{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
-.lamp{font-size:11px;width:24px;height:22px;display:grid;place-items:center;border-radius:5px;background:#123540;color:var(--muted);font-variant-numeric:tabular-nums}
-.lamp.on{background:var(--gold);color:#2a1a00;font-weight:800}
-.empty{font-size:14px;color:var(--muted);background:#0a222b;border:1px dashed var(--line);border-radius:10px;padding:10px}
+.lamp{font-size:11px;width:24px;height:22px;display:grid;place-items:center;border-radius:5px;background:#3a342b;color:var(--muted);font-variant-numeric:tabular-nums}
+.lamp.on{background:var(--gold);color:#241a08;font-weight:800}
+.empty{font-size:14px;color:var(--muted);background:#221f1a;border:1px dashed var(--line);border-radius:10px;padding:10px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <div id="stage">
@@ -86,7 +86,7 @@ select{background:#0a222b;border:1px solid var(--line);border-radius:8px;padding
     <div class="card">
       <p class="eyebrow">Credit play · Points only · Gun and fishing pole</p>
       <h1>Peacock Reef</h1>
-      <p class="lede">A fish table for 1 to 10 players. Shoot with the gun, or switch to the fishing pole and cast bait. Every shot costs your bet and a catch pays the fish's multiplier times your bet. Every fish pays a range, and everyone plays the same odds. The ring around a fish shows its group. Each wave the ocean changes scene, and some waves end with a boss.</p>
+      <p class="lede">A fish table for 1 to 10 players. Shoot with the gun, or switch to the fishing pole and cast bait. Every shot costs your bet and a catch pays the fish's multiplier times your bet. Every fish pays a range, and everyone plays the same odds. The ring around a fish shows its group. Each wave the pond changes scene, and some waves end with a boss.</p>
       <div class="howto">
         <div><b>Joystick</b><span>Left / right aims. Double push forward locks on. Button 1 fires or casts. Button 2 sets the bet or bait. Button 3 switches gun / pole.</span></div>
         <div><b>Keyboard</b><span>P1 <kbd>A</kbd><kbd>D</kbd> aim <kbd>W</kbd> fire <kbd>S</kbd> bet <kbd>Q</kbd> gun/pole <kbd>E</kbd> lock<br>P2 <kbd>←</kbd><kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>R-Shift</kbd> <kbd>/</kbd><br>P3 <kbd>J</kbd><kbd>L</kbd> <kbd>I</kbd> <kbd>K</kbd> <kbd>U</kbd> <kbd>O</kbd></span></div>
@@ -113,6 +113,7 @@ select{background:#0a222b;border:1px solid var(--line);border-radius:8px;padding
         <div class="field"><label for="sBoss">Boss waves</label><select id="sBoss"><option value="1">On</option><option value="0">Off</option></select></div>
         <div class="field"><label for="sFire">Fire rate</label><select id="sFire"><option value="1.5">1.5 per second</option><option value="3">3 per second</option><option value="6">6 per second</option><option value="9">9 per second</option><option value="12">12 per second</option></select></div>
         <div class="field"><label for="sVolume">Sound volume</label><input id="sVolume" type="range" min="0" max="1" step="0.05"></div>
+        <div class="field check"><input id="sMusic" type="checkbox"><label for="sMusic">Music</label></div>
         <div class="field check"><input id="sBounce" type="checkbox"><label for="sBounce">Bullets bounce off walls</label></div>
         <div class="field check"><input id="sPanel" type="checkbox"><label for="sPanel">Show bank panel</label></div>
       </div>
@@ -149,12 +150,12 @@ const MAX_OFF = 1.35;
 // ================= FISH (the toy box) =================
 // Gun rule: catch chance per hit = group payback / average multiplier for the current mood.
 const GROUPS = {
-  tiny:    {name: 'Tiny',   pb: 0.98, ring: '#c9d3d8', range: '2–6x'},
-  small:   {name: 'Small',  pb: 0.98, ring: '#7ddc6a', range: '2–15x'},
-  medium:  {name: 'Medium', pb: 0.97, ring: '#4fb3ff', range: '8–50x'},
-  big:     {name: 'Big',    pb: 0.95, ring: '#ffc94a', range: '80–500x'},
-  boss:    {name: 'Boss',   pb: 0.90, ring: '#ff5a5a', range: '300–1,200x'},
-  special: {name: 'Special', pb: 0.95, ring: '#ff8fc8', range: 'chain catches'},
+  tiny:    {name: 'Tiny',   pb: 0.98, ring: '#7d858a', range: '2–6x'},
+  small:   {name: 'Small',  pb: 0.98, ring: '#4f8a3a', range: '2–15x'},
+  medium:  {name: 'Medium', pb: 0.97, ring: '#2f6fa8', range: '8–50x'},
+  big:     {name: 'Big',    pb: 0.95, ring: '#c8901a', range: '80–500x'},
+  boss:    {name: 'Boss',   pb: 0.90, ring: '#c0392b', range: '300–1,200x'},
+  special: {name: 'Special', pb: 0.95, ring: '#a8457e', range: 'chain catches'},
 };
 const SPECIES = [
   {id:'sardine', name:'Sardine', group:'tiny', lo:2, hi:3, len:40, h:16, speed:115, w:80, kind:'fish', body:['#eef4f7','#7c8f9c'], fin:'#9fb2bd', pattern:'flock', paths:'sardine', school:[6,9], lb:[0.2,0.4]},
@@ -183,6 +184,38 @@ const SPECIES = [
   {id:'eel', name:'Lightning Eel', group:'special', own:12, len:120, h:20, speed:90, kind:'eel', body:['#fff7a0','#e8b400'], glow:'#fff176', pattern:'sine', chain:6, lb:[5,10]},
   {id:'koi', name:'Golden Koi', group:'special', poleOnly:true, len:120, h:52, speed:70, kind:'fish', body:['#fff1a8','#e8a400'], fin:'#ffd24a', glow:'#ffd24a', pattern:'drift', lb:[8,12]},
 ];
+// ---- Pond creatures (ink pond look, 2026-12-16). Only the name and the drawing change; id, size, group, routes and pays stay. ----
+const POND_LOOK = {
+  sardine:   {name: 'Ricefish',         kind: 'ink', ink: {wash: 'rgba(214,204,170,.95)', tail: 'round', fat: 0.8}},
+  anchovy:   {name: 'Bitterling',       kind: 'ink', ink: {wash: 'rgba(205,208,200,.95)', stripe: 'rgba(150,80,140,.6)'}},
+  clown:     {name: 'Goldfish',         kind: 'ink', ink: {wash: '#e8742f', tail: 'fan', tailCol: 'rgba(232,116,47,.45)', fat: 1.1, back: 'rgba(170,60,20,.35)'}},
+  butterfly: {name: 'Fantail',          kind: 'ink', ink: {wash: '#f3ece0', tail: 'double', tailCol: 'rgba(240,232,214,.7)', fat: 1.25,
+                patches: [[0.15, -0.3, 0.13, 0.45, '#e8742f'], [-0.12, 0.35, 0.1, 0.4, 'rgba(30,26,22,.75)'], [-0.25, -0.2, 0.09, 0.35, '#e8742f']]}},
+  minnow:    {name: 'Minnow',           kind: 'ink', ink: {wash: 'rgba(160,165,120,.95)', stripe: 'rgba(30,26,22,.4)'}},
+  angel:     {name: 'Pond Frog',        kind: 'frog', ink: {wash: '#8ba557'}},
+  puffer:    {name: 'Pond Snail',       kind: 'snail', ink: {wash: '#b08a4f'}},
+  lion:      {name: 'Sunfish',          kind: 'ink', ink: {wash: '#9aa36a', fat: 1.2, patches: [[0.2, 0, 0.15, 0.6, 'rgba(230,140,50,.5)']], spots: [6, 'rgba(70,110,150,.55)']}},
+  seahorse:  {name: 'Diving Beetle',    kind: 'beetle', ink: {wash: '#2f3426', rim: '#c9a23a'}},
+  tuna:      {name: 'Carp',             kind: 'ink', ink: {wash: '#b39553', scales: 'rgba(80,60,20,.35)', whisk: 0.25, back: 'rgba(90,70,30,.35)'}},
+  barracuda: {name: 'Gar',              kind: 'ink', ink: {wash: '#9aa080', spots: [10, 'rgba(30,26,22,.45)'], snout: 0.25, fat: 0.7, tail: 'round'}},
+  octopus:   {name: 'Crayfish',         kind: 'crayfish', ink: {wash: '#b5553a'}},
+  sword:     {name: 'Paddlefish',       kind: 'ink', ink: {wash: '#8d9aa3', paddle: 0.3, fat: 0.8}},
+  turtle:    {name: 'Pond Turtle',      kind: 'turtle', ink: {wash: '#6f7c45', skin: '#9aa56a'}},
+  hammer:    {name: 'Sturgeon',         kind: 'ink', ink: {wash: '#a09f92', scutes: true, whisk: 0.12, fat: 0.8, tailLen: 0.26}},
+  shark:     {name: 'Giant Catfish',    kind: 'ink', ink: {wash: '#5d5a4c', whisk: 0.45, fat: 1.05, tail: 'round', eye: 0.7, back: 'rgba(30,26,22,.3)', spots: [8, 'rgba(30,26,22,.35)']}},
+  marlin:    {name: 'Pike',             kind: 'ink', ink: {wash: '#7f9a5a', spots: [16, 'rgba(240,235,200,.6)'], fat: 0.7, snout: 0.1}},
+  manta:     {name: 'Giant Salamander', kind: 'salamander', ink: {wash: '#7a6446'}},
+  healer:    {name: 'Lantern Jelly',    kind: 'jelly', glow: '#ffd27a', ink: {wash: 'rgba(245,200,120,.7)'}},
+  megalodon: {name: 'Dragon Carp',      kind: 'dragon', ink: {wash: '#e8b23a', scales: 'rgba(120,70,10,.4)', whisk: 0.5, tail: 'fan', tailCol: 'rgba(214,72,42,.4)',
+                patches: [[0.25, 0, 0.12, 0.7, 'rgba(214,72,42,.75)'], [-0.05, -0.3, 0.12, 0.4, 'rgba(214,72,42,.65)']]}},
+  gsquid:    {name: 'Namazu',           kind: 'ink', ink: {wash: '#3e3c34', whisk: 0.6, fat: 1.3, tail: 'round', eye: 0.6,
+                patches: [[0.1, -0.35, 0.1, 0.25, 'rgba(230,220,190,.35)'], [-0.15, 0.3, 0.12, 0.3, 'rgba(230,220,190,.35)']]}},
+  kraken:    {name: 'Orochi',           kind: 'orochi', glow: 'rgba(214,72,42,.7)', ink: {wash: '#3d4a35'}},
+  crab:      {name: 'Bomb Crab',        kind: 'crab', ink: {wash: '#b0603e'}},
+  eel:       {name: 'Thunder Eel',      kind: 'eel', ink: {wash: '#d9b83a'}},
+  koi:       {name: 'Golden Koi',       kind: 'ink', ink: {wash: '#f0c040', tail: 'fan', tailCol: 'rgba(240,192,64,.45)', whisk: 0.15, patches: [[0.2, 0, 0.1, 0.5, 'rgba(232,116,47,.6)']]}},
+};
+for (const sp of SPECIES) if (POND_LOOK[sp.id]) Object.assign(sp, POND_LOOK[sp.id]);
 const SP = Object.fromEntries(SPECIES.map(s => [s.id, s]));
 const byGroup = g => SPECIES.filter(s => s.group === g);
 
@@ -231,12 +264,12 @@ const FIGHT_AVG = 0.9; // average player lands about 90% of fights, so the nibbl
 // ================= SCENES (the director's building blocks) =================
 // pb scales the gun's catch chances for the whole table while the scene runs; mix sets how many fish of each group swim.
 const SCENES = {
-  reef:     {name: 'Morning Reef', dur: [25, 35], pb: 1.0, mix: {tiny: 1.3, small: 1.1, medium: .8, big: .5}},
+  reef:     {name: 'Morning Mist', dur: [25, 35], pb: 1.0, mix: {tiny: 1.3, small: 1.1, medium: .8, big: .5}},
   hunt:     {name: 'The Hunt', dur: [30, 40], pb: 0.975, mix: {tiny: .9, small: .8, medium: 1.4, big: .8}, hunt: true},
-  baitball: {name: 'Bait Ball', dur: [20, 28], pb: 1.06, mix: {tiny: 1.8, small: .6, medium: .4, big: .3}, ball: true},
+  baitball: {name: 'Minnow Swirl', dur: [20, 28], pb: 1.06, mix: {tiny: 1.8, small: .6, medium: .4, big: .3}, ball: true},
   parade:   {name: 'Turtle Parade', dur: [25, 35], pb: 1.0, mix: {tiny: .8, small: .8, medium: 1.6, big: .4}, prefer: {turtle: 5, tuna: 2, octopus: 2}},
-  night:    {name: 'Night Water', dur: [25, 35], pb: 1.0, mix: {tiny: .8, small: 1.4, medium: .8, big: .6}, dark: true, prefer: {angel: 4, seahorse: 4}},
-  current:  {name: 'The Current', dur: [20, 30], pb: 0.98, mix: {tiny: 1.2, small: 1.0, medium: 1.0, big: .5}, current: true},
+  night:    {name: 'Firefly Night', dur: [25, 35], pb: 1.0, mix: {tiny: .8, small: 1.4, medium: .8, big: .6}, dark: true, prefer: {angel: 4, seahorse: 4}},
+  current:  {name: 'Spring Current', dur: [20, 30], pb: 0.98, mix: {tiny: 1.2, small: 1.0, medium: 1.0, big: .5}, current: true},
   giants:   {name: 'Giants', dur: [25, 35], pb: 0.97, mix: {tiny: .7, small: .7, medium: 1.0, big: 1.5}},
   boss:     {name: 'Boss', dur: [60, 80], pb: 1.0, mix: {tiny: .7, small: .6, medium: .5, big: .2}, boss: true},
 };
@@ -253,7 +286,7 @@ const DIFF = {easy: 1.02, normal: 1.0, hard: 0.97};
 const TARGET = {easy: 0.995, normal: 0.975, hard: 0.945};
 
 // ================= SETTINGS =================
-const DEFAULTS = {players: 6, addAmount: 1000, diff: 'normal', density: 'normal', speed: 'normal', boss: 1, fire: 6, volume: 0.6, sound: true, bounce: true, panel: false, seatInput: Array(10).fill('auto'), rev: 2};
+const DEFAULTS = {players: 6, addAmount: 1000, diff: 'normal', density: 'normal', speed: 'normal', boss: 1, fire: 6, volume: 0.6, sound: true, music: true, bounce: true, panel: false, seatInput: Array(10).fill('auto'), rev: 2};
 let settings = structuredClone(DEFAULTS);
 try {
   const saved = JSON.parse(localStorage.getItem('peacockreef.v2') || 'null');
@@ -331,7 +364,7 @@ const pondHash = n => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; r
 let lilyPads = [];
 function drawBackground() {
   bg.width = cv.width; bg.height = cv.height;
-  // the bed is drawn first into a scratch canvas, then blurred and hazed into bgBed so it looks far below the surface
+  // the bed is drawn first into a scratch canvas, then blurred and washed into bgBed so it looks far below the surface
   const bedRaw = document.createElement('canvas'); bedRaw.width = cv.width; bedRaw.height = cv.height;
   let b = bedRaw.getContext('2d');
   b.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -339,125 +372,109 @@ function drawBackground() {
   // the old reef background used 2,512 Math.random calls; use the same number so lab seeds replay the same nights
   for (let i = 0; i < 2512; i++) Math.random();
   const bank = 70 * S; // width of the left and right banks
+  const INKB = a => `rgba(30,26,22,${a})`;
 
-  // pond water over the bed: deeper (darker) in the middle, shallow and warmer at the edges
-  const g = b.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.7);
-  g.addColorStop(0, '#13463f'); g.addColorStop(0.5, '#1c5a4b'); g.addColorStop(0.85, '#2f6a4c'); g.addColorStop(1, '#46744a');
+  // washi paper
+  b.fillStyle = '#e9e1cb'; b.fillRect(0, 0, W, H);
+  for (let i = 0; i < 900; i++) { // paper fibres
+    const x = rr(0, W), y = rr(0, H), a = rr(0, PI), l = rr(3, 12) * S;
+    b.strokeStyle = R() < 0.5 ? 'rgba(120,100,70,.07)' : 'rgba(255,255,245,.25)'; b.lineWidth = rr(0.4, 1.1);
+    b.beginPath(); b.moveTo(x, y); b.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); b.stroke();
+  }
+  // ink-wash water: deeper (darker grey-green) in the middle
+  const g = b.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.65);
+  g.addColorStop(0, 'rgba(58,92,86,.42)'); g.addColorStop(0.55, 'rgba(84,118,104,.3)'); g.addColorStop(1, 'rgba(120,140,115,.12)');
   b.fillStyle = g; b.fillRect(0, 0, W, H);
-
-  // silt and sand patches
-  for (let i = 0; i < 14; i++) {
-    const x = rr(0, W), y = rr(0, H), r = rr(80, 220) * S, sg = b.createRadialGradient(x, y, 0, x, y, r);
-    sg.addColorStop(0, `rgba(196,176,120,${rr(0.05, 0.11)})`); sg.addColorStop(1, 'rgba(196,176,120,0)');
+  // soft ink blooms on the bed (stones and shadows seen through the water)
+  for (let i = 0; i < 18; i++) {
+    const x = rr(0, W), y = rr(0, H), r = rr(30, 110) * S, sg = b.createRadialGradient(x, y, 0, x, y, r);
+    sg.addColorStop(0, INKB(rr(0.06, 0.14))); sg.addColorStop(0.7, INKB(0.03)); sg.addColorStop(1, INKB(0));
     b.fillStyle = sg; b.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  // pebbles on the bed, more of them in the shallows near the edges
-  const pebbleCols = ['#6f7a62', '#8a8467', '#5d6a5a', '#9a8f70', '#4f5d52', '#7d7a5f'];
-  for (let i = 0; i < 420; i++) {
+  // pebbles as ink dabs, more in the shallows near the edges
+  for (let i = 0; i < 380; i++) {
     const x = rr(0, W), y = rr(0, H), ex = Math.min(x, W - x) / (W / 2), ey = Math.min(y, H - y) / (H / 2);
-    if (R() < Math.min(ex, ey) * 0.75) continue; // thin out toward the deep middle
-    const rx = rr(2, 7) * S, ry = rx * rr(0.6, 0.95), a = rr(0, PI);
-    b.globalAlpha = rr(0.25, 0.55);
-    b.fillStyle = pebbleCols[(R() * pebbleCols.length) | 0]; b.beginPath(); b.ellipse(x, y, rx, ry, a, 0, TAU); b.fill();
-    b.fillStyle = 'rgba(235,240,215,.35)'; b.beginPath(); b.ellipse(x - rx * 0.25, y - ry * 0.3, rx * 0.4, ry * 0.3, a, 0, TAU); b.fill();
+    if (R() < Math.min(ex, ey) * 0.8) continue;
+    const rx = rr(2, 6) * S, ry = rx * rr(0.6, 0.95), a = rr(0, PI);
+    b.fillStyle = INKB(rr(0.08, 0.22)); b.beginPath(); b.ellipse(x, y, rx, ry, a, 0, TAU); b.fill();
   }
-  b.globalAlpha = 1;
-  // sunken leaves
-  for (let i = 0; i < 10; i++) {
-    const x = rr(0, W), y = rr(0, H), L = rr(10, 18) * S;
-    b.save(); b.translate(x, y); b.rotate(rr(0, TAU)); b.globalAlpha = 0.28; b.fillStyle = ['#6b5a2e', '#7a4a26', '#56602f'][i % 3];
-    b.beginPath(); b.moveTo(-L, 0); b.quadraticCurveTo(0, -L * 0.55, L, 0); b.quadraticCurveTo(0, L * 0.55, -L, 0); b.fill(); b.restore();
-  }
-  // waterweed lying with the current, near the banks
-  b.lineCap = 'round';
-  for (let side = 0; side < 2; side++) for (let k = 0; k < 7; k++) {
-    const x0 = side ? W - bank - rr(0, 50) * S : bank + rr(0, 50) * S, y0 = rr(0.06, 0.94) * H, dir = side ? -1 : 1;
+  // waterweed: loose brush strokes lying with the current
+  for (let side = 0; side < 2; side++) for (let k = 0; k < 8; k++) {
+    const x0 = side ? W - bank - rr(0, 60) * S : bank + rr(0, 60) * S, y0 = rr(0.05, 0.95) * H, dir = side ? -1 : 1;
     for (let s2 = 0; s2 < 5; s2++) {
-      const len = rr(40, 110) * S, bend = rr(-40, 40) * S, ang = rr(-0.5, 0.5);
-      b.strokeStyle = `rgba(${40 + (R() * 30 | 0)},${100 + (R() * 50 | 0)},${50 + (R() * 20 | 0)},${rr(0.35, 0.6)})`; b.lineWidth = rr(2, 4.5) * S;
-      b.beginPath(); b.moveTo(x0, y0);
-      b.quadraticCurveTo(x0 + dir * len * 0.5 * Math.cos(ang), y0 + bend, x0 + dir * len * Math.cos(ang), y0 + len * Math.sin(ang));
-      b.stroke();
+      const len = rr(40, 120) * S, bend = rr(-40, 40) * S, ang = rr(-0.5, 0.5);
+      brush(qpts(x0, y0, x0 + dir * len * 0.5 * Math.cos(ang), y0 + bend, x0 + dir * len * Math.cos(ang), y0 + len * Math.sin(ang), 10), rr(2, 5) * S, `rgba(${50 + (R() * 30 | 0)},${80 + (R() * 30 | 0)},${55 + (R() * 20 | 0)},${rr(0.25, 0.45)})`, 'both', b);
     }
   }
-  // finish the bed: soften it (depth of field) and lay the water column over it (deeper = greener, darker)
+  // finish the bed: soften it (depth of field) and lay a water wash over it
   bgBed.width = cv.width; bgBed.height = cv.height;
   const bd = bgBed.getContext('2d');
-  bd.filter = `blur(${Math.max(1, 1.6 * S * DPR).toFixed(1)}px)`; bd.drawImage(bedRaw, 0, 0); bd.filter = 'none';
+  bd.filter = `blur(${Math.max(1, 1.4 * S * DPR).toFixed(1)}px)`; bd.drawImage(bedRaw, 0, 0); bd.filter = 'none';
   bd.setTransform(DPR, 0, 0, DPR, 0, 0);
   const wc = bd.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.65);
-  wc.addColorStop(0, 'rgba(6,40,38,.42)'); wc.addColorStop(0.6, 'rgba(10,52,44,.28)'); wc.addColorStop(1, 'rgba(20,70,50,.12)');
+  wc.addColorStop(0, 'rgba(70,105,98,.22)'); wc.addColorStop(1, 'rgba(110,135,115,.06)');
   bd.fillStyle = wc; bd.fillRect(0, 0, W, H);
-  // everything from here on sits at the surface
+
+  // ---- everything from here on sits at the surface ----
   b = bg.getContext('2d'); b.setTransform(DPR, 0, 0, DPR, 0, 0); b.clearRect(0, 0, W, H);
-  // banks: mossy earth with a wobbly shoreline, stones along the water's edge, reeds and grass
+  // banks: pale paper ground, ink-brushed rocks along the water, reeds, moss washes
   for (let side = 0; side < 2; side++) {
     const dir = side ? -1 : 1, ex = side ? W : 0, edge = y => ex + dir * (bank + Math.sin(y * 0.013 + side * 3) * 10 * S + Math.sin(y * 0.041 + side) * 5 * S);
-    // the shallow shelf just inside the shore
-    b.fillStyle = 'rgba(150,170,110,.16)'; b.beginPath(); b.moveTo(ex, 0);
-    for (let y = 0; y <= H; y += 8) b.lineTo(edge(y) + dir * 26 * S, y);
-    b.lineTo(ex, H); b.fill();
-    const eg = b.createLinearGradient(ex, 0, ex + dir * bank * 1.2, 0);
-    eg.addColorStop(0, '#2c3a22'); eg.addColorStop(0.65, '#3f5530'); eg.addColorStop(1, '#4d6a38');
-    b.fillStyle = eg; b.beginPath(); b.moveTo(ex, 0);
+    b.fillStyle = 'rgba(236,228,206,.96)'; b.beginPath(); b.moveTo(ex, 0);
     for (let y = 0; y <= H; y += 8) b.lineTo(edge(y), y);
     b.lineTo(ex, H); b.fill();
-    // moss speckles
-    for (let i = 0; i < 160; i++) { const y = rr(0, H), x = ex + dir * rr(0, bank * 0.95); b.fillStyle = `rgba(${90 + (R() * 50 | 0)},${130 + (R() * 50 | 0)},60,${rr(0.15, 0.4)})`; b.beginPath(); b.arc(x, y, rr(1, 3.5) * S, 0, TAU); b.fill(); }
-    // stones along the shore
-    for (let y = rr(0, 30); y < H; y += rr(22, 46) * S) {
-      const x = edge(y) - dir * rr(-2, 10) * S, r = rr(9, 20) * S;
-      b.fillStyle = 'rgba(10,25,20,.35)'; b.beginPath(); b.ellipse(x + 4 * S, y + 5 * S, r, r * 0.8, 0, 0, TAU); b.fill();
-      const sg = b.createRadialGradient(x - r * 0.35, y - r * 0.35, 1, x, y, r);
-      const tone = (R() * 40) | 0; sg.addColorStop(0, `rgb(${170 + tone},${168 + tone},${150 + tone})`); sg.addColorStop(1, `rgb(${85 + tone},${88 + tone},${78 + tone})`);
-      b.fillStyle = sg; b.beginPath(); b.ellipse(x, y, r, r * rr(0.7, 0.9), rr(0, PI), 0, TAU); b.fill();
-      if (R() < 0.5) { b.fillStyle = 'rgba(110,150,70,.55)'; b.beginPath(); b.ellipse(x - dir * r * 0.3, y - r * 0.3, r * 0.5, r * 0.3, 0, 0, TAU); b.fill(); }
+    for (let i = 0; i < 26; i++) { const y = rr(0, H), x = ex + dir * rr(0, bank * 0.9), r = rr(10, 30) * S, mg = b.createRadialGradient(x, y, 0, x, y, r); mg.addColorStop(0, `rgba(110,130,70,${rr(0.12, 0.25)})`); mg.addColorStop(1, 'rgba(110,130,70,0)'); b.fillStyle = mg; b.fillRect(x - r, y - r, r * 2, r * 2); }
+    // the shoreline itself: one long dry brush stroke
+    const shore = []; for (let y = -10; y <= H + 10; y += 12) shore.push([edge(y), y]);
+    brush(shore, 3.2 * S, INKB(0.55), 'none', b);
+    // rocks: grey wash with a bold ink outline on the water side
+    for (let y = rr(0, 30); y < H; y += rr(30, 60) * S) {
+      const x = edge(y) - dir * rr(-2, 12) * S, r = rr(10, 22) * S, a0 = rr(0, TAU);
+      b.fillStyle = INKB(rr(0.12, 0.22)); b.beginPath(); b.ellipse(x, y, r, r * rr(0.65, 0.9), a0, 0, TAU); b.fill();
+      const arc = []; for (let i = 0; i <= 10; i++) { const a = (side ? PI : 0) - 1.4 + i / 10 * 2.8; arc.push([x + Math.cos(a) * r * 0.98, y + Math.sin(a) * r * 0.8]); }
+      brush(arc, rr(2, 3.5) * S, INKB(0.7), 'both', b);
+      if (R() < 0.6) { b.fillStyle = 'rgba(100,125,65,.35)'; b.beginPath(); b.ellipse(x - dir * r * 0.3, y - r * 0.25, r * 0.45, r * 0.25, 0, 0, TAU); b.fill(); }
     }
-    // reed clumps (seen from above: spikes fanning out) and cattails
-    for (let k = 0; k < 9; k++) {
-      const y = rr(0.04, 0.96) * H, x = ex + dir * rr(bank * 0.25, bank * 0.8);
-      for (let n = 0; n < 9; n++) {
-        const a = rr(-PI, PI), len = rr(14, 34) * S;
-        b.strokeStyle = `rgba(${110 + (R() * 50 | 0)},${150 + (R() * 50 | 0)},${60 + (R() * 30 | 0)},.85)`; b.lineWidth = rr(1.5, 3) * S;
-        b.beginPath(); b.moveTo(x, y); b.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); b.stroke();
-      }
-      if (R() < 0.5) { b.fillStyle = '#5a3a1e'; b.beginPath(); b.ellipse(x + dir * 4 * S, y - 3 * S, 3.5 * S, 7 * S, rr(-0.5, 0.5), 0, TAU); b.fill(); }
+    // reeds: clumps of quick tapered strokes, a few cattails
+    for (let k = 0; k < 10; k++) {
+      const y = rr(0.03, 0.97) * H, x = ex + dir * rr(bank * 0.2, bank * 0.85);
+      for (let n = 0; n < 8; n++) { const a = rr(-PI, PI), len = rr(14, 36) * S; brush([[x, y], [x + Math.cos(a) * len * 0.5, y + Math.sin(a) * len * 0.5], [x + Math.cos(a) * len, y + Math.sin(a) * len]], rr(1.5, 3) * S, INKB(rr(0.45, 0.8)), 'end', b); }
+      if (R() < 0.45) { b.fillStyle = 'rgba(90,55,30,.85)'; b.beginPath(); b.ellipse(x + dir * 4 * S, y - 3 * S, 3.2 * S, 7 * S, rr(-0.5, 0.5), 0, TAU); b.fill(); }
     }
   }
-  // lily pads with a few flowers, kept to the sides and corners so they never hide the middle of the table
+  // lily pads and lotus, kept to the sides and corners so they never hide the middle of the table
   lilyPads = [];
   const padSpots = [[0.03, 0.16], [0.07, 0.42], [0.04, 0.7], [0.08, 0.88], [0.93, 0.13], [0.96, 0.36], [0.92, 0.62], [0.95, 0.85], [0.2, 0.08], [0.8, 0.92]];
   for (const [fx, fy] of padSpots) {
     const n = 1 + ((R() * 3) | 0);
     for (let j = 0; j < n; j++) {
       const r = rr(18, 34) * S, x = fx * W + rr(-30, 30) * S, y = fy * H + rr(-30, 30) * S;
-      const x2 = Math.min(W - bank * 0.6, Math.max(bank * 0.6, x + (j ? rr(-1, 1) * r * 2 : 0)));
-      const y2 = y + (j ? rr(-1, 1) * r * 1.8 : 0);
-      lilyPads.push({x: x2, y: y2, r, a: rr(0, TAU), flower: R() < 0.32, hue: R() < 0.6 ? 'pink' : 'white'});
+      lilyPads.push({x: Math.min(W - bank * 0.6, Math.max(bank * 0.6, x + (j ? rr(-1, 1) * r * 2 : 0))), y: y + (j ? rr(-1, 1) * r * 1.8 : 0), r, a: rr(0, TAU), flower: R() < 0.32, hue: R() < 0.65 ? 'pink' : 'white'});
     }
   }
   for (const p of lilyPads) {
-    b.fillStyle = 'rgba(8,30,22,.35)'; b.beginPath(); b.ellipse(p.x + p.r * 0.25, p.y + p.r * 0.35, p.r, p.r * 0.95, 0, 0, TAU); b.fill();
+    b.fillStyle = INKB(0.12); b.beginPath(); b.ellipse(p.x + p.r * 0.2, p.y + p.r * 0.3, p.r, p.r * 0.95, 0, 0, TAU); b.fill();
     b.save(); b.translate(p.x, p.y); b.rotate(p.a);
     const pg = b.createRadialGradient(-p.r * 0.3, -p.r * 0.3, 1, 0, 0, p.r);
-    pg.addColorStop(0, '#7fc25a'); pg.addColorStop(0.7, '#4f9a3f'); pg.addColorStop(1, '#3a7a32');
+    pg.addColorStop(0, 'rgba(140,165,95,.85)'); pg.addColorStop(1, 'rgba(85,118,70,.85)');
     b.fillStyle = pg; b.beginPath(); b.moveTo(0, 0); b.arc(0, 0, p.r, 0.22, TAU - 0.22); b.closePath(); b.fill();
-    b.strokeStyle = 'rgba(40,90,30,.55)'; b.lineWidth = 1.5 * S; b.stroke();
-    b.strokeStyle = 'rgba(200,240,160,.3)'; b.lineWidth = 1 * S;
-    for (let v = 0; v < 7; v++) { const va = 0.6 + v * ((TAU - 1.2) / 6); b.beginPath(); b.moveTo(0, 0); b.lineTo(Math.cos(va) * p.r * 0.9, Math.sin(va) * p.r * 0.9); b.stroke(); }
+    const rim = []; for (let i = 0; i <= 24; i++) { const a = 0.3 + i / 24 * (TAU - 0.6); rim.push([Math.cos(a) * p.r, Math.sin(a) * p.r]); }
+    brush(rim, 2.2 * S, INKB(0.6), 'both', b);
+    for (let v = 0; v < 7; v++) { const va = 0.6 + v * ((TAU - 1.2) / 6); brush([[0, 0], [Math.cos(va) * p.r * 0.5, Math.sin(va) * p.r * 0.5], [Math.cos(va) * p.r * 0.88, Math.sin(va) * p.r * 0.88]], 1.1 * S, INKB(0.25), 'end', b); }
     if (p.flower) {
-      const fr = p.r * 0.55, petal = p.hue === 'pink' ? ['#f7b8cf', '#e46f9b'] : ['#ffffff', '#d9e4ee'];
+      const fr = p.r * 0.6, petal = p.hue === 'pink' ? ['rgba(236,160,178,.95)', 'rgba(214,100,130,.95)'] : ['rgba(250,246,236,.97)', 'rgba(225,220,205,.97)'];
       for (let ring = 0; ring < 2; ring++) for (let k = 0; k < 8; k++) {
         const a = k * TAU / 8 + ring * 0.39, rad = fr * (ring ? 0.55 : 0.9);
-        b.fillStyle = petal[ring]; b.save(); b.rotate(a); b.beginPath(); b.ellipse(rad * 0.55, 0, rad * 0.55, rad * 0.22, 0, 0, TAU); b.fill(); b.restore();
+        b.save(); b.rotate(a); b.fillStyle = petal[ring]; b.beginPath(); b.ellipse(rad * 0.55, 0, rad * 0.55, rad * 0.22, 0, 0, TAU); b.fill();
+        b.strokeStyle = INKB(0.4); b.lineWidth = 0.8 * S; b.stroke(); b.restore();
       }
-      b.fillStyle = '#ffd34a'; b.beginPath(); b.arc(0, 0, fr * 0.2, 0, TAU); b.fill();
+      b.fillStyle = '#e0b040'; b.beginPath(); b.arc(0, 0, fr * 0.18, 0, TAU); b.fill();
     }
     b.restore();
   }
-  // soft shade near the top and bottom (under the seats) and a light vignette
-  const vg = b.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(4,16,10,.4)');
+  // aged paper edges
+  const vg = b.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.4, W / 2, H / 2, Math.max(W, H) * 0.78);
+  vg.addColorStop(0, 'rgba(90,70,40,0)'); vg.addColorStop(1, 'rgba(90,70,40,.28)');
   b.fillStyle = vg; b.fillRect(0, 0, W, H);
 }
 
@@ -496,6 +513,105 @@ function sfx(name) {
   else if (name === 'zap') [1500, 900, 1800, 700].forEach((f, i) => tone(f, 0.06, 'square', 0.05, 0, i * 0.04));
   else if (name === 'boom') tone(120, 0.5, 'sawtooth', 0.08, 40);
 }
+
+// ================= MUSIC =================
+// An original battle song played live by the browser: pounding taiko, a driving distorted bass, sharp shamisen-style
+// riffs and a screaming flute lead, in the tense Japanese "in" scale. Faster and heavier in boss waves.
+// It never touches Math.random (its own seeded numbers), and only runs where the browser has Web Audio (never in the lab).
+const music = {gain: null, bus: null, next: 0, step: 0, bar: 0, rng: null, riff: [], lead: [], timer: 0, bpm: 140, noise: null};
+const IN = [0, 1, 5, 7, 8]; // in scale: root, minor 2nd, 4th, 5th, minor 6th
+const ROOT = 50; // D3
+const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
+function musicNote(deg, oct = 0) { const n = IN.length, o = Math.floor(deg / n), d = ((deg % n) + n) % n; return ROOT + IN[d] + 12 * (o + oct); }
+function musicMood() { const sc = director && director.scene; return sc && sc.boss ? 'boss' : sc && sc.dark ? 'night' : 'fight'; }
+function musicSetup() {
+  music.rng = pondRng(8803);
+  music.gain = actx.createGain(); music.gain.gain.value = 0.5; music.gain.connect(master);
+  // a grit bus: soft clipping for the bass and riffs
+  const ws = actx.createWaveShaper(), curve = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(x * 3.2); }
+  ws.curve = curve; ws.oversample = '2x';
+  const post = actx.createGain(); post.gain.value = 0.55;
+  ws.connect(post); post.connect(music.gain); music.bus = ws;
+  const len = actx.sampleRate, buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = music.rng() * 2 - 1;
+  music.noise = buf;
+}
+function noiseHit(t, dur, vol, freq, type = 'highpass') {
+  const src = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+  src.buffer = music.noise; f.type = type; f.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f); f.connect(g); g.connect(music.gain); src.start(t, music.rng() * 0.5); src.stop(t + dur + 0.02);
+}
+function taiko(t, vol, pitch = 1) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(130 * pitch, t); o.frequency.exponentialRampToValueAtTime(42 * pitch, t + 0.22);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+  o.connect(g); g.connect(music.gain); o.start(t); o.stop(t + 0.5);
+  noiseHit(t, 0.05, vol * 0.35, 900, 'lowpass'); // the skin slap
+}
+function rim(t, vol) { noiseHit(t, 0.04, vol, 3500, 'bandpass'); }
+function hat(t, vol) { noiseHit(t, 0.03, vol, 8000); }
+function bass(t, hz, dur, vol) {
+  const o = actx.createOscillator(), o2 = actx.createOscillator(), f = actx.createBiquadFilter(), g = actx.createGain();
+  o.type = 'sawtooth'; o2.type = 'square'; o.frequency.value = hz; o2.frequency.value = hz / 2;
+  f.type = 'lowpass'; f.Q.value = 6; f.frequency.setValueAtTime(1400, t); f.frequency.exponentialRampToValueAtTime(220, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(f); o2.connect(f); f.connect(g); g.connect(music.bus); o.start(t); o2.start(t); o.stop(t + dur + 0.02); o2.stop(t + dur + 0.02);
+}
+function shamisen(t, hz, vol) {
+  const o = actx.createOscillator(), f = actx.createBiquadFilter(), g = actx.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(hz * 1.03, t); o.frequency.exponentialRampToValueAtTime(hz, t + 0.03);
+  f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(hz * 4, t); f.frequency.exponentialRampToValueAtTime(hz * 1.5, t + 0.25);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+  o.connect(f); f.connect(g); g.connect(music.bus); o.start(t); o.stop(t + 0.32);
+  noiseHit(t, 0.015, vol * 0.6, 4000); // the plectrum snap
+}
+function leadFlute(t, hz, dur, vol) {
+  const o = actx.createOscillator(), o2 = actx.createOscillator(), g = actx.createGain(), lfo = actx.createOscillator(), lg = actx.createGain();
+  o.type = 'triangle'; o2.type = 'square';
+  o.frequency.setValueAtTime(hz * 0.94, t); o.frequency.exponentialRampToValueAtTime(hz, t + 0.08); // a fierce scoop into the note
+  o2.frequency.setValueAtTime(hz * 0.94, t); o2.frequency.exponentialRampToValueAtTime(hz, t + 0.08);
+  lfo.frequency.value = 6.5; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(hz * 0.02, t + dur * 0.7);
+  lfo.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency);
+  const g2 = actx.createGain(); g2.gain.value = 0.18;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.04); g.gain.setValueAtTime(vol, t + dur * 0.75); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); o2.connect(g2); g2.connect(g); g.connect(music.gain);
+  o.start(t); o2.start(t); lfo.start(t); o.stop(t + dur + 0.02); o2.stop(t + dur + 0.02); lfo.stop(t + dur + 0.02);
+  noiseHit(t, 0.12, vol * 0.4, hz * 2, 'bandpass'); // breath
+}
+function newRiff() { const r = []; for (let i = 0; i < 16; i++) r.push(i % 4 === 0 ? 0 : music.rng() < 0.55 ? [0, 1, 3, 4, 5][(music.rng() * 5) | 0] : null); return r; }
+function newLead() { const l = []; let d = 7; for (let i = 0; i < 8; i++) { d = clamp(d + Math.round((music.rng() - 0.45) * 4), 5, 12); l.push(music.rng() < 0.2 ? null : d); } return l; }
+// one 16th-note step
+function musicStep(t) {
+  const mood = musicMood(), st = music.step, s16 = st % 16, boss = mood === 'boss', night = mood === 'night';
+  const roots = boss ? [0, 0, 1, 0, 3, 3, 1, 4] : [0, 0, 3, 3, 1, 1, 4, 3]; // chord root per bar
+  const root = roots[music.bar % 8], beat = 60 / music.bpm;
+  if (s16 === 0 && music.bar % 4 === 0) { if (music.bar % 8 === 0 || !music.riff.length) music.riff = newRiff(); music.lead = newLead(); }
+  // drums: taiko on the beat (and the offbeats in boss waves), rims and hats driving the 16ths
+  if (s16 % 4 === 0) taiko(t, s16 === 0 ? 0.55 : 0.4);
+  if (boss && s16 % 4 === 2) taiko(t, 0.28, 1.4);
+  if (s16 === 14 || (boss && s16 === 15)) taiko(t, 0.3, 1.25);
+  if (s16 === 4 || s16 === 12) rim(t, night ? 0.12 : 0.22);
+  if (!night || s16 % 2 === 0) hat(t, s16 % 2 ? 0.035 : 0.06);
+  if (music.bar % 8 === 7 && s16 >= 12) taiko(t, 0.35 + (s16 - 12) * 0.05, 1.1 + (s16 - 12) * 0.1); // fill into the next phrase
+  // bass: a driving 8th-note pulse on the chord root, a jump to the 5th at the end of the bar
+  if (s16 % 2 === 0) bass(t, midiHz(musicNote(root + (s16 >= 12 && s16 < 14 ? 3 : 0), -1)), beat * 0.45, night ? 0.12 : 0.2);
+  // shamisen riff in 16ths
+  const r = music.riff[s16]; if (r != null && !night) shamisen(t, midiHz(musicNote(root + r, 1)), boss ? 0.16 : 0.12);
+  // flute lead: on in the second half of every 4-bar phrase, every bar in boss waves
+  if ((boss || music.bar % 4 >= 2) && s16 % 2 === 0) { const d = music.lead[s16 / 2]; if (d != null && (s16 % 4 === 0 || music.rng() < 0.5)) leadFlute(t, midiHz(musicNote(root + d)), beat * (s16 % 4 === 0 ? 0.9 : 0.45), night ? 0.06 : 0.1); }
+  music.step++; if (music.step % 16 === 0) music.bar++;
+}
+function musicTick() {
+  if (!actx || actx.state !== 'running' || !settings.sound || !settings.music || paused || document.hidden) { music.next = 0; return; }
+  if (!music.gain) musicSetup();
+  const mood = musicMood(); music.bpm = mood === 'boss' ? 165 : mood === 'night' ? 120 : 142;
+  const stepLen = 60 / music.bpm / 4, now = actx.currentTime;
+  if (music.next < now) music.next = now + 0.1;
+  while (music.next < now + 0.3) { musicStep(music.next); music.next += stepLen; }
+}
+if (window.AudioContext || window.webkitAudioContext) music.timer = setInterval(musicTick, 80);
 
 // ================= INPUT =================
 const KEYSETS = {
@@ -549,6 +665,7 @@ function readInput(s, pads) {
   return inp;
 }
 addEventListener('keydown', e => {
+  ensureAudio(); // a key press counts as the click browsers need before sound and music can start
   if (settingsOpen()) { if (e.code === 'Escape') closeSettings(); return; }
   if (!running && e.code === 'Enter') { startGame(); return; }
   const dg = running && /^(?:Digit|Numpad)(\d)$/.exec(e.code);
@@ -630,7 +747,7 @@ function resolveHit(f, b) {
   let P = liveP(sp);
   if (sp.id === 'sardine') {
     // Golden Sardine: about 1 in 700 hits pays 50x; normal Sardines give up 7 points of payback to fund it.
-    if (Math.random() < 0.0014) { kill(f, b.seat, Math.round(50 * b.bet), false, 'Golden Sardine!', true); return; }
+    if (Math.random() < 0.0014) { kill(f, b.seat, Math.round(50 * b.bet), false, 'Golden Ricefish!', true); return; }
     P -= 0.07;
   }
   const chance = Math.min(0.95, P / avgMult(sp, mood));
@@ -1826,203 +1943,324 @@ function eye(x, y, r) {
   ctx.fillStyle = '#fff'; ell(x + r * 0.35, y - r * 0.3, r * 0.18, r * 0.18); ctx.fill();
 }
 function bodyGrad(T, Hh) { const g = ctx.createLinearGradient(0, -Hh / 2, 0, Hh / 2); g.addColorStop(0, T.body[0]); g.addColorStop(1, T.body[1]); return g; }
-function drawGenericFish(L, Hh, T, t) {
-  const flap = Math.sin(t * 12) * 0.22;
-  ctx.fillStyle = T.fin || T.body[1];
-  ctx.beginPath(); ctx.moveTo(-L * 0.36, 0);
-  ctx.quadraticCurveTo(-L * 0.5, -Hh * 0.1, -L * 0.62, -Hh * 0.5 + flap * Hh);
-  ctx.lineTo(-L * 0.53, flap * Hh * 0.4);
-  ctx.lineTo(-L * 0.62, Hh * 0.5 + flap * Hh);
-  ctx.quadraticCurveTo(-L * 0.5, Hh * 0.1, -L * 0.36, 0); ctx.fill();
-  for (const sg of [-1, 1]) { ctx.beginPath(); ctx.moveTo(L * 0.08, sg * Hh * 0.3); ctx.lineTo(-L * 0.14, sg * (Hh * 0.66 + flap * Hh * 0.15)); ctx.lineTo(-L * 0.22, sg * Hh * 0.3); ctx.fill(); }
-  if (T.bill) { ctx.strokeStyle = T.body[1]; ctx.lineWidth = Math.max(1.5, Hh * 0.06); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(L * 0.38, -Hh * 0.04); ctx.lineTo(L * 0.78, -Hh * 0.02); ctx.stroke(); }
-  ctx.fillStyle = bodyGrad(T, Hh); ell(0, 0, L * 0.42, Hh * 0.5); ctx.fill();
-  if (T.stripes || T.band) {
-    ctx.save(); ell(0, 0, L * 0.42, Hh * 0.5); ctx.clip();
-    if (T.stripes) { ctx.fillStyle = T.stripes; ctx.fillRect(L * 0.12, -Hh, L * 0.08, Hh * 2); ctx.fillRect(-L * 0.12, -Hh, L * 0.09, Hh * 2); }
-    if (T.band) { ctx.fillStyle = T.band; ctx.fillRect(-L * 0.45, Hh * 0.02, L * 0.5, Hh * 0.28); }
+// ================= INK POND LOOK: the creatures =================
+// Japanese ink-wash style: a pale wash for each body, tapered brush strokes for edges, ink-dot eyes.
+// Drawing only. Every creature fits the same len x h box as before, so hit areas are unchanged.
+const INK = a => `rgba(30,26,22,${a})`;
+function qpts(x0, y0, cx, cy, x1, y1, n = 10) {
+  const o = [];
+  for (let i = 0; i <= n; i++) { const u = i / n, v = 1 - u; o.push([v * v * x0 + 2 * v * u * cx + u * u * x1, v * v * y0 + 2 * v * u * cy + u * u * y1]); }
+  return o;
+}
+// a tapered brush stroke through pts. taper: 'both' (thin-thick-thin), 'end' (thick start, thin end), 'none'
+function brush(pts, w, col, taper = 'both', c = ctx) {
+  const n = pts.length; if (n < 2 || !(w > 0)) return;
+  const A = [], B = [];
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d, u = i / (n - 1);
+    const k = taper === 'end' ? 1 - u * 0.85 : taper === 'none' ? 1 : Math.max(0.15, Math.sin(PI * (0.08 + u * 0.84)));
+    const h = w * k / 2; A.push([p[0] + nx * h, p[1] + ny * h]); B.push([p[0] - nx * h, p[1] - ny * h]);
+  }
+  c.fillStyle = col; c.beginPath(); c.moveTo(A[0][0], A[0][1]);
+  for (let i = 1; i < n; i++) c.lineTo(A[i][0], A[i][1]);
+  for (let i = n - 1; i >= 0; i--) c.lineTo(B[i][0], B[i][1]);
+  c.closePath(); c.fill();
+}
+function inkEye(x, y, r) { ctx.fillStyle = INK(0.95); ell(x, y, r, r); ctx.fill(); ctx.fillStyle = 'rgba(255,250,235,.85)'; ell(x + r * 0.3, y - r * 0.3, r * 0.32, r * 0.32); ctx.fill(); }
+const swim = (t, L) => Math.sin(t * 8 * Math.min(1.4, Math.sqrt(80 / Math.max(30, L))));
+
+function drawInkTail(L, Hh, k, tx, ty, sw) {
+  const tl = L * (k.tailLen || 0.24), spread = Hh * (k.tailW || 0.5), tipX = tx - tl, sway = sw * Hh * 0.35;
+  if (k.tail === 'fan' || k.tail === 'double') {
+    const layers = k.tail === 'double' ? 2 : 1;
+    for (let j = 0; j < layers; j++) {
+      const off = layers > 1 ? (j ? 1 : -1) * spread * 0.35 : 0;
+      ctx.fillStyle = k.tailCol || INK(0.14);
+      ctx.beginPath(); ctx.moveTo(tx, ty + off * 0.3);
+      ctx.quadraticCurveTo(tipX - tl * 0.2, ty - spread * 1.1 + sway + off, tipX - tl * 0.5, ty - spread * 0.6 + sway * 1.3 + off);
+      ctx.quadraticCurveTo(tipX - tl * 0.2, ty + sway + off, tipX - tl * 0.5, ty + spread * 0.6 + sway * 1.3 + off);
+      ctx.quadraticCurveTo(tipX - tl * 0.2, ty + spread * 1.1 + sway + off, tx, ty + off * 0.3); ctx.fill();
+      for (let r = -2; r <= 2; r++) brush(qpts(tx, ty + off * 0.3, tipX, ty + r * spread * 0.25 + sway + off, tipX - tl * 0.45, ty + r * spread * 0.3 + sway * 1.3 + off, 6), Math.max(1, Hh * 0.035), INK(0.4), 'end');
+    }
+  } else if (k.tail === 'round') {
+    ctx.fillStyle = k.tailCol || INK(0.18); ell(tx - tl * 0.45, ty + sway * 0.6, tl * 0.55, spread * 0.6); ctx.fill();
+    brush(qpts(tx, ty, tx - tl * 0.5, ty + sway * 0.5, tx - tl, ty + sway, 6), Math.max(1, Hh * 0.04), INK(0.4), 'end');
+  } else { // forked
+    ctx.fillStyle = k.tailCol || INK(0.2);
+    ctx.beginPath(); ctx.moveTo(tx + tl * 0.1, ty);
+    ctx.quadraticCurveTo(tx - tl * 0.6, ty - spread * 0.4 + sway, tipX, ty - spread + sway * 1.3);
+    ctx.quadraticCurveTo(tx - tl * 0.55, ty + sway * 0.8, tipX, ty + spread + sway * 1.3);
+    ctx.quadraticCurveTo(tx - tl * 0.6, ty + spread * 0.4 + sway, tx + tl * 0.1, ty); ctx.fill();
+    for (const sg of [-1, 1]) brush(qpts(tx, ty, tx - tl * 0.6, ty + sg * spread * 0.4 + sway, tipX, ty + sg * spread + sway * 1.3, 7), Math.max(1.2, Hh * 0.05), INK(0.6), 'end');
+  }
+}
+
+// every fish-shaped creature: options in T.ink (wash, patches, spots, scales, stripe, whiskers, snout, paddle, scutes, tail)
+function drawInkFish(L, Hh, T, t) {
+  const k = T.ink, fat = k.fat || 1, w = Hh * 0.5 * fat, sw = swim(t, L), tx = -L * 0.4, ty = sw * Hh * 0.18;
+  const edge = Math.max(1.2, Hh * 0.07);
+  ctx.fillStyle = k.finCol || INK(0.16);
+  for (const sg of [-1, 1]) { ctx.save(); ctx.translate(L * 0.14, sg * w * 0.75); ctx.rotate(sg * (0.9 + sw * 0.15)); ell(-L * 0.06, 0, L * 0.1, Hh * 0.13 * fat); ctx.fill(); ctx.restore(); }
+  drawInkTail(L, Hh, k, tx, ty, sw);
+  if (k.snout) { brush([[L * 0.38, 0], [L * (0.46 + k.snout * 0.5), ty * 0.05], [L * (0.46 + k.snout), 0]], Hh * 0.2, k.wash, 'end'); brush([[L * 0.4, 0], [L * (0.46 + k.snout * 0.5), 0], [L * (0.46 + k.snout), 0]], Hh * 0.07, INK(0.55), 'end'); }
+  if (k.paddle) { ctx.fillStyle = k.wash; ell(L * (0.46 + k.paddle * 0.5), 0, L * k.paddle * 0.55, Hh * 0.2); ctx.fill(); ctx.strokeStyle = INK(0.55); ctx.lineWidth = Math.max(1, Hh * 0.03); ctx.stroke(); }
+  const body = () => {
+    ctx.beginPath(); ctx.moveTo(L * 0.46, 0);
+    ctx.bezierCurveTo(L * 0.4, -w * 0.95, L * 0.05, -w * 1.05, tx * 0.55, -w * 0.5 + ty * 0.5);
+    ctx.quadraticCurveTo(tx * 0.9, -w * 0.2 + ty, tx, ty);
+    ctx.quadraticCurveTo(tx * 0.9, w * 0.2 + ty, tx * 0.55, w * 0.5 + ty * 0.5);
+    ctx.bezierCurveTo(L * 0.05, w * 1.05, L * 0.4, w * 0.95, L * 0.46, 0); ctx.closePath();
+  };
+  ctx.fillStyle = k.wash; body(); ctx.fill();
+  if (k.patches || k.spots || k.scales || k.stripe) {
+    ctx.save(); body(); ctx.clip();
+    if (k.stripe) for (const sg of [-1, 1]) brush(qpts(L * 0.3, sg * w * 0.55, 0, sg * w * 0.62, tx, ty + sg * w * 0.1, 8), w * 0.22, k.stripe, 'end');
+    if (k.patches) for (const [px, py, rx, ry, col] of k.patches) { ctx.fillStyle = col; ell(px * L, py * w + ty * Math.max(0, -px), rx * L, ry * w); ctx.fill(); }
+    if (k.spots) for (let i = 0; i < k.spots[0]; i++) { ctx.fillStyle = k.spots[1]; ell(L * (0.32 - 0.66 * pondHash(i * 3 + 1)), w * (pondHash(i * 7 + 2) * 1.6 - 0.8), Hh * 0.05, Hh * 0.04); ctx.fill(); }
+    if (k.scales) { ctx.strokeStyle = k.scales; ctx.lineWidth = Math.max(0.8, Hh * 0.018); const st = Math.max(5, L * 0.07);
+      for (let x = L * 0.26; x > tx * 0.7; x -= st) for (let y = -w; y <= w; y += st * 0.8) { ctx.beginPath(); ctx.arc(x, y, st * 0.55, -1.1, 1.1); ctx.stroke(); } }
     ctx.restore();
   }
-  ctx.fillStyle = 'rgba(255,255,255,.28)'; ell(L * 0.04, -Hh * 0.22, L * 0.24, Hh * 0.11); ctx.fill();
-  eye(L * 0.26, -Hh * 0.08, Math.max(2, Hh * 0.12));
+  brush(qpts(L * 0.34, 0, 0, ty * 0.2, tx * 0.95, ty * 0.95, 10), w * (k.spine || 0.45), k.back || INK(0.22));
+  if (k.scutes) for (let i = 0; i < 7; i++) { const x = L * (0.22 - i * 0.085), yy = ty * (i / 7); for (const o of [0, -w * 0.62, w * 0.62]) { ctx.fillStyle = INK(0.5); ctx.beginPath(); ctx.moveTo(x + Hh * 0.07, yy + o); ctx.lineTo(x, yy + o - Hh * 0.04); ctx.lineTo(x - Hh * 0.07, yy + o); ctx.lineTo(x, yy + o + Hh * 0.04); ctx.fill(); } }
+  brush(qpts(L * 0.44, -w * 0.25, L * 0.1, -w * 1.12, tx * 0.6, -w * 0.45 + ty * 0.5, 10), edge, INK(0.75));
+  brush(qpts(L * 0.44, w * 0.25, L * 0.1, w * 1.12, tx * 0.6, w * 0.45 + ty * 0.5, 10), edge, INK(0.75));
+  brush(qpts(L * 0.25, -w * 0.82, L * 0.31, 0, L * 0.25, w * 0.82, 8), edge * 0.8, INK(0.4));
+  if (k.whisk) for (const sg of [-1, 1]) brush(qpts(L * 0.44, sg * w * 0.3, L * (0.46 + k.whisk * 0.3), sg * (w * 0.9 + Math.sin(t * 3 + sg) * Hh * 0.1), L * (0.44 - k.whisk * 0.25), sg * w * (1.5 + k.whisk * 2)), Math.max(1, Hh * 0.04), INK(0.7), 'end');
+  const er = Math.max(1.4, Hh * 0.06 * (k.eye || 1));
+  inkEye(L * 0.33, -w * 0.42, er); inkEye(L * 0.33, w * 0.42, er);
 }
-function drawAngel(L, Hh, T, t) {
-  const flap = Math.sin(t * 8) * 0.15;
-  ctx.fillStyle = T.fin;
-  ctx.beginPath(); ctx.moveTo(0, -Hh * 0.4); ctx.lineTo(-L * 0.55, -Hh * (0.75 + flap)); ctx.lineTo(-L * 0.2, -Hh * 0.1); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(0, Hh * 0.4); ctx.lineTo(-L * 0.55, Hh * (0.75 - flap)); ctx.lineTo(-L * 0.2, Hh * 0.1); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(-L * 0.28, 0); ctx.lineTo(-L * 0.48, -Hh * 0.2); ctx.lineTo(-L * 0.48, Hh * 0.2); ctx.fill();
-  const body = () => { ctx.beginPath(); ctx.moveTo(L * 0.45, 0); ctx.quadraticCurveTo(L * 0.2, -Hh * 0.5, -L * 0.05, -Hh * 0.45); ctx.quadraticCurveTo(-L * 0.3, -Hh * 0.2, -L * 0.3, 0); ctx.quadraticCurveTo(-L * 0.3, Hh * 0.2, -L * 0.05, Hh * 0.45); ctx.quadraticCurveTo(L * 0.2, Hh * 0.5, L * 0.45, 0); };
-  ctx.fillStyle = bodyGrad(T, Hh); body(); ctx.fill();
-  ctx.save(); body(); ctx.clip(); ctx.fillStyle = T.stripes; for (const x of [0.22, 0.02, -0.18]) ctx.fillRect(L * x, -Hh, L * 0.06, Hh * 2); ctx.restore();
-  eye(L * 0.28, -Hh * 0.04, Math.max(2, Hh * 0.07));
-}
-function drawPuffer(L, Hh, T, t) {
-  const r = Hh * 0.48 * (1 + Math.sin(t * 3) * 0.05);
-  ctx.fillStyle = T.fin; ctx.beginPath(); ctx.moveTo(-r * 0.8, 0); ctx.lineTo(-r * 1.35, -r * 0.4); ctx.lineTo(-r * 1.35, r * 0.4); ctx.fill();
-  ctx.fillStyle = T.body[1];
-  for (let k = 0; k < 14; k++) { const a = (k / 14) * TAU; ctx.beginPath(); ctx.moveTo(Math.cos(a - 0.12) * r, Math.sin(a - 0.12) * r); ctx.lineTo(Math.cos(a) * r * 1.22, Math.sin(a) * r * 1.22); ctx.lineTo(Math.cos(a + 0.12) * r, Math.sin(a + 0.12) * r); ctx.fill(); }
-  const g = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r); g.addColorStop(0, T.body[0]); g.addColorStop(1, T.body[1]);
-  ctx.fillStyle = g; ell(0, 0, r, r); ctx.fill();
-  ctx.fillStyle = 'rgba(90,60,10,.35)'; for (const [x, y] of [[-0.3, -0.4], [0, -0.55], [-0.5, 0.1], [-0.15, -0.1]]) { ell(x * r, y * r, r * 0.09, r * 0.09); ctx.fill(); }
-  eye(r * 0.45, -r * 0.25, Math.max(2, r * 0.2));
-}
-function drawJelly(L, Hh, T, t) {
-  const p = 1 + Math.sin(t * 4) * 0.1;
-  ctx.strokeStyle = T.body[1]; ctx.lineWidth = Math.max(1.5, 2.5 * S); ctx.globalAlpha *= 0.8;
-  for (let k = 0; k < 5; k++) { const y0 = (k - 2) * Hh * 0.13; ctx.beginPath(); ctx.moveTo(0, y0); for (let s = 1; s <= 8; s++) ctx.lineTo(-s * L * 0.08, y0 + Math.sin(t * 5 + s * 0.9 + k) * Hh * 0.08); ctx.stroke(); }
-  ctx.globalAlpha /= 0.8;
-  const g = ctx.createRadialGradient(L * 0.15, 0, 2, L * 0.05, 0, Hh * 0.5); g.addColorStop(0, '#fff'); g.addColorStop(0.4, T.body[0]); g.addColorStop(1, T.body[1]);
-  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, L * 0.38 / p, Hh * 0.5 * p, 0, -PI / 2, PI / 2); ctx.closePath(); ctx.fill();
-}
-function drawOcto(L, Hh, T, t) {
-  ctx.strokeStyle = T.body[1]; ctx.lineWidth = Math.max(2, Hh * 0.08); ctx.lineCap = 'round';
-  for (let k = 0; k < 8; k++) { const y0 = (k - 3.5) * Hh * 0.09; ctx.beginPath(); ctx.moveTo(-L * 0.05, y0); for (let s = 1; s <= 6; s++) ctx.lineTo(-L * 0.05 - s * L * 0.08, y0 * (1 + s * 0.25) + Math.sin(t * 4 + s + k) * Hh * 0.06); ctx.stroke(); }
-  const g = ctx.createRadialGradient(L * 0.15, -Hh * 0.1, 2, L * 0.1, 0, Hh * 0.45); g.addColorStop(0, T.body[0]); g.addColorStop(1, T.body[1]);
-  ctx.fillStyle = g; ell(L * 0.12, 0, L * 0.3, Hh * 0.34); ctx.fill();
-  eye(L * 0.2, -Hh * 0.12, Math.max(2, Hh * 0.07)); eye(L * 0.2, Hh * 0.12, Math.max(2, Hh * 0.07));
-}
-function drawTurtle(L, Hh, T, t) {
-  const fl = Math.sin(t * 4) * 0.5;
-  ctx.fillStyle = T.fin;
+
+function drawFrog(L, Hh, T, t) {
+  const k = T.ink, kick = (Math.sin(t * 3) + 1) / 2;
   for (const sg of [-1, 1]) {
-    ctx.save(); ctx.translate(L * 0.15, sg * Hh * 0.3); ctx.rotate(sg * (0.6 + fl)); ell(0, sg * Hh * 0.2, L * 0.1, Hh * 0.28); ctx.fill(); ctx.restore();
-    ctx.save(); ctx.translate(-L * 0.22, sg * Hh * 0.28); ctx.rotate(sg * (0.9 - fl * 0.6)); ell(0, sg * Hh * 0.1, L * 0.06, Hh * 0.15); ctx.fill(); ctx.restore();
+    const hip = [-L * 0.12, sg * Hh * 0.16], knee = [-L * (0.17 + 0.1 * kick), sg * Hh * (0.48 - 0.15 * kick)], foot = [-L * (0.3 + 0.26 * kick), sg * Hh * (0.3 - 0.12 * kick)];
+    brush([hip, [(hip[0] + knee[0]) / 2, (hip[1] + knee[1]) / 2], knee], Hh * 0.17, k.wash, 'none');
+    brush([knee, [(knee[0] + foot[0]) / 2, (knee[1] + foot[1]) / 2], foot], Hh * 0.1, k.wash, 'none');
+    brush([hip, knee, foot], Hh * 0.04, INK(0.6), 'end');
+    ctx.fillStyle = INK(0.3); ell(foot[0] - L * 0.04, foot[1], L * 0.07, Hh * 0.07); ctx.fill();
+    brush([[L * 0.12, sg * Hh * 0.18], [L * 0.22, sg * Hh * 0.33], [L * 0.3, sg * Hh * 0.36]], Hh * 0.07, INK(0.55), 'end');
   }
-  ell(L * 0.42, 0, L * 0.1, Hh * 0.13); ctx.fill();
-  eye(L * 0.46, -Hh * 0.06, Math.max(1.5, Hh * 0.04));
-  ctx.fillStyle = bodyGrad(T, Hh); ell(0, 0, L * 0.36, Hh * 0.42); ctx.fill();
-  ctx.strokeStyle = 'rgba(20,50,15,.6)'; ctx.lineWidth = Math.max(1, 2 * S);
-  ell(0, 0, L * 0.14, Hh * 0.16); ctx.stroke();
-  for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; ell(Math.cos(a) * L * 0.24, Math.sin(a) * Hh * 0.28, L * 0.08, Hh * 0.1); ctx.stroke(); }
+  ctx.fillStyle = k.wash; ell(0, 0, L * 0.3, Hh * 0.29); ctx.fill(); ell(L * 0.2, 0, L * 0.2, Hh * 0.24); ctx.fill();
+  for (let i = 0; i < 6; i++) { ctx.fillStyle = INK(0.35); ell(-L * 0.15 + pondHash(i + 3) * L * 0.3, (pondHash(i + 8) - 0.5) * Hh * 0.35, Hh * 0.035, Hh * 0.03); ctx.fill(); }
+  brush(qpts(L * 0.38, -Hh * 0.08, L * 0.05, -Hh * 0.42, -L * 0.29, -Hh * 0.04, 10), Math.max(1.2, Hh * 0.05), INK(0.75));
+  brush(qpts(L * 0.38, Hh * 0.08, L * 0.05, Hh * 0.42, -L * 0.29, Hh * 0.04, 10), Math.max(1.2, Hh * 0.05), INK(0.75));
+  for (const sg of [-1, 1]) { ctx.fillStyle = k.wash; ell(L * 0.25, sg * Hh * 0.17, Hh * 0.09, Hh * 0.09); ctx.fill(); ctx.strokeStyle = INK(0.6); ctx.lineWidth = Math.max(1, Hh * 0.025); ctx.stroke(); inkEye(L * 0.26, sg * Hh * 0.17, Hh * 0.05); }
 }
-function drawRay(L, Hh, T, t) {
-  const w = 0.75 + Math.sin(t * 3) * 0.25;
-  ctx.strokeStyle = T.body[1]; ctx.lineWidth = Math.max(1.5, 3 * S);
-  ctx.beginPath(); ctx.moveTo(-L * 0.2, 0); ctx.quadraticCurveTo(-L * 0.5, Math.sin(t * 3) * Hh * 0.08, -L * 0.75, 0); ctx.stroke();
-  const g = ctx.createLinearGradient(L * 0.3, 0, -L * 0.3, 0); g.addColorStop(0, T.body[0]); g.addColorStop(1, T.body[1]);
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.moveTo(L * 0.35, 0);
-  ctx.quadraticCurveTo(L * 0.1, -Hh * 0.5 * w, -L * 0.18, -Hh * 0.48 * w); ctx.quadraticCurveTo(-L * 0.1, -Hh * 0.1, -L * 0.25, 0);
-  ctx.quadraticCurveTo(-L * 0.1, Hh * 0.1, -L * 0.18, Hh * 0.48 * w); ctx.quadraticCurveTo(L * 0.1, Hh * 0.5 * w, L * 0.35, 0); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,.18)'; for (const sg of [-1, 1]) { ell(0, sg * Hh * 0.18 * w, L * 0.08, Hh * 0.05); ctx.fill(); }
-  ctx.fillStyle = T.body[1]; for (const sg of [-1, 1]) { ell(L * 0.38, sg * Hh * 0.07, L * 0.05, Hh * 0.025); ctx.fill(); }
-  eye(L * 0.28, -Hh * 0.08, Math.max(1.5, Hh * 0.03)); eye(L * 0.28, Hh * 0.08, Math.max(1.5, Hh * 0.03));
+
+function drawSnail(L, Hh, T, t) {
+  const k = T.ink, st = Math.sin(t * 1.5) * 0.04;
+  ctx.fillStyle = 'rgba(205,190,155,.9)'; ell(L * 0.2, 0, L * (0.3 + st), Hh * 0.17); ctx.fill();
+  for (const sg of [-1, 1]) brush(qpts(L * 0.4, sg * Hh * 0.06, L * 0.5, sg * Hh * 0.12, L * 0.55, sg * Hh * (0.22 + Math.sin(t * 2 + sg) * 0.03), 5), Math.max(1, Hh * 0.04), INK(0.6), 'end');
+  const r = Hh * 0.44;
+  ctx.fillStyle = k.wash; ell(-L * 0.05, 0, r, r); ctx.fill();
+  const sp = []; for (let i = 0; i <= 40; i++) { const a = i / 40 * TAU * 2.2, rr2 = r * (1 - i / 44); sp.push([-L * 0.05 + Math.cos(a) * rr2 * 0.95, Math.sin(a) * rr2 * 0.95]); }
+  brush(sp, Math.max(1.2, Hh * 0.06), INK(0.6), 'end');
 }
-function drawShark(L, Hh, T, t) {
-  const sw = Math.sin(t * 6) * 0.15;
-  ctx.fillStyle = T.fin;
-  ctx.beginPath(); ctx.moveTo(-L * 0.38, 0); ctx.lineTo(-L * 0.6, -Hh * (0.55 + sw)); ctx.lineTo(-L * 0.5, 0); ctx.lineTo(-L * 0.58, Hh * (0.4 - sw)); ctx.fill();
-  for (const sg of [-1, 1]) { ctx.beginPath(); ctx.moveTo(L * 0.12, sg * Hh * 0.3); ctx.lineTo(-L * 0.12, sg * Hh * 0.95); ctx.lineTo(-L * 0.02, sg * Hh * 0.28); ctx.fill(); }
-  const body = () => { ctx.beginPath(); ctx.moveTo(L * 0.5, 0); ctx.bezierCurveTo(L * 0.35, -Hh * 0.55, -L * 0.2, -Hh * 0.45, -L * 0.42, 0); ctx.bezierCurveTo(-L * 0.2, Hh * 0.45, L * 0.35, Hh * 0.55, L * 0.5, 0); };
-  ctx.fillStyle = bodyGrad(T, Hh); body(); ctx.fill();
-  ctx.fillStyle = 'rgba(40,55,70,.7)'; ctx.beginPath(); ctx.moveTo(L * 0.05, 0); ctx.lineTo(-L * 0.15, -Hh * 0.12); ctx.lineTo(-L * 0.12, Hh * 0.12); ctx.fill();
-  ctx.strokeStyle = 'rgba(40,55,70,.5)'; ctx.lineWidth = Math.max(1, 1.5 * S);
-  for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(L * (0.22 - k * 0.04), -Hh * 0.3); ctx.lineTo(L * (0.2 - k * 0.04), -Hh * 0.12); ctx.stroke(); }
-  eye(L * 0.34, -Hh * 0.16, Math.max(2, Hh * 0.06));
-}
-function drawHammer(L, Hh, T, t) {
-  drawShark(L, Hh, T, t);
-  ctx.fillStyle = T.body[1]; rr(L * 0.4, -Hh * 0.45, L * 0.09, Hh * 0.9, L * 0.04); ctx.fill();
-  eye(L * 0.45, -Hh * 0.4, Math.max(2, Hh * 0.05)); eye(L * 0.45, Hh * 0.4, Math.max(2, Hh * 0.05));
-}
-function drawSeahorse(L, Hh, T, t) {
-  const sway = Math.sin(t * 2) * 0.08;
-  ctx.save(); ctx.rotate(-PI / 2 + sway);
-  ctx.strokeStyle = T.body[1]; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(3, L * 0.32);
-  ctx.beginPath(); ctx.moveTo(Hh * 0.38, 0); ctx.quadraticCurveTo(0, L * 0.25, -Hh * 0.2, 0); ctx.quadraticCurveTo(-Hh * 0.38, -L * 0.25, -Hh * 0.3, -L * 0.15); ctx.stroke();
-  ctx.strokeStyle = T.body[0]; ctx.lineWidth = Math.max(2, L * 0.18);
-  ctx.beginPath(); ctx.moveTo(Hh * 0.36, 0); ctx.quadraticCurveTo(0, L * 0.22, -Hh * 0.2, 0); ctx.stroke();
-  ctx.fillStyle = T.body[1]; ell(Hh * 0.42, -L * 0.05, L * 0.22, L * 0.18); ctx.fill();
-  ctx.fillRect(Hh * 0.42, -L * 0.1, L * 0.38, L * 0.1);
-  eye(Hh * 0.44, -L * 0.1, Math.max(1.5, L * 0.07));
-  ctx.restore();
-}
-function drawSquid(L, Hh, T, t) {
-  ctx.strokeStyle = T.body[1]; ctx.lineWidth = Math.max(2, Hh * 0.05); ctx.lineCap = 'round';
-  for (let k = 0; k < 10; k++) { const y0 = (k - 4.5) * Hh * 0.05; const len = k === 2 || k === 7 ? 0.75 : 0.5; ctx.beginPath(); ctx.moveTo(-L * 0.1, y0); for (let s = 1; s <= 8; s++) ctx.lineTo(-L * 0.1 - s * L * len / 8, y0 * (1 + s * 0.3) + Math.sin(t * 3 + s * 0.7 + k) * Hh * 0.05); ctx.stroke(); }
-  const g = ctx.createLinearGradient(0, -Hh / 2, 0, Hh / 2); g.addColorStop(0, T.body[0]); g.addColorStop(1, T.body[1]);
-  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(L * 0.5, 0); ctx.quadraticCurveTo(L * 0.25, -Hh * 0.32, -L * 0.1, -Hh * 0.22); ctx.lineTo(-L * 0.1, Hh * 0.22); ctx.quadraticCurveTo(L * 0.25, Hh * 0.32, L * 0.5, 0); ctx.fill();
-  eye(L * 0.0, -Hh * 0.14, Hh * 0.06); eye(L * 0.0, Hh * 0.14, Hh * 0.06);
-}
-function drawKraken(L, Hh, T, t) {
-  ctx.strokeStyle = T.body[1]; ctx.lineCap = 'round';
-  for (let k = 0; k < 8; k++) {
-    const a = PI + (k / 7 - 0.5) * 2.2, len = L * 0.62;
-    ctx.lineWidth = Math.max(3, Hh * 0.07); ctx.beginPath(); ctx.moveTo(-L * 0.1, 0);
-    for (let s = 1; s <= 10; s++) { const d = s / 10 * len, wv = Math.sin(t * 2.2 + s * 0.6 + k) * Hh * 0.06 * s / 5; ctx.lineTo(-L * 0.1 + Math.cos(a) * d - Math.sin(a) * wv, Math.sin(a) * d + Math.cos(a) * wv); }
-    ctx.stroke();
+
+function drawBeetle(L, Hh, T, t) {
+  const k = T.ink, row = Math.sin(t * 7);
+  for (const sg of [-1, 1]) {
+    brush(qpts(-L * 0.05, sg * Hh * 0.18, -L * 0.2, sg * Hh * (0.4 + row * 0.06), -L * (0.35 + row * 0.12), sg * Hh * 0.48, 6), Math.max(1.5, Hh * 0.07), INK(0.75), 'end');
+    brush(qpts(L * 0.05, sg * Hh * 0.18, L * 0.05, sg * Hh * 0.35, -L * 0.05, sg * Hh * 0.42, 4), Math.max(1, Hh * 0.04), INK(0.7), 'end');
+    brush(qpts(L * 0.2, sg * Hh * 0.15, L * 0.3, sg * Hh * 0.28, L * 0.35, sg * Hh * 0.36, 4), Math.max(1, Hh * 0.035), INK(0.7), 'end');
   }
-  const g = ctx.createRadialGradient(L * 0.15, -Hh * 0.1, 4, L * 0.1, 0, Hh * 0.5); g.addColorStop(0, T.body[0]); g.addColorStop(1, T.body[1]);
-  ctx.fillStyle = g; ell(L * 0.12, 0, L * 0.3, Hh * 0.38); ctx.fill();
-  ctx.fillStyle = '#ffe14a'; ell(L * 0.22, -Hh * 0.13, Hh * 0.07, Hh * 0.05); ctx.fill(); ell(L * 0.22, Hh * 0.13, Hh * 0.07, Hh * 0.05); ctx.fill();
-  ctx.fillStyle = '#1a0a2a'; ell(L * 0.23, -Hh * 0.13, Hh * 0.02, Hh * 0.045); ctx.fill(); ell(L * 0.23, Hh * 0.13, Hh * 0.02, Hh * 0.045); ctx.fill();
+  ctx.fillStyle = k.wash; ell(0, 0, L * 0.42, Hh * 0.24); ctx.fill();
+  ctx.strokeStyle = k.rim; ctx.lineWidth = Math.max(1.2, Hh * 0.035); ctx.stroke();
+  brush([[L * 0.2, 0], [0, 0], [-L * 0.4, 0]], Math.max(1, Hh * 0.025), 'rgba(240,220,160,.5)', 'none');
+  ctx.fillStyle = 'rgba(255,245,220,.35)'; ell(L * 0.05, -Hh * 0.1, L * 0.2, Hh * 0.05); ctx.fill();
+  ctx.fillStyle = k.wash; ell(L * 0.44, 0, L * 0.12, Hh * 0.13); ctx.fill();
+  inkEye(L * 0.48, -Hh * 0.08, Math.max(1.2, Hh * 0.03)); inkEye(L * 0.48, Hh * 0.08, Math.max(1.2, Hh * 0.03));
 }
-function drawCrab(L, Hh, T, t) {
-  const w = Math.sin(t * 8) * 0.2;
-  ctx.strokeStyle = T.body[1]; ctx.lineWidth = Math.max(2, Hh * 0.08); ctx.lineCap = 'round';
-  for (const sg of [-1, 1]) for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(-L * 0.1 + k * L * 0.12, sg * Hh * 0.25); ctx.lineTo(-L * 0.2 + k * L * 0.12, sg * Hh * (0.6 + (k % 2 ? w : -w))); ctx.stroke(); }
-  ctx.fillStyle = T.body[1]; for (const sg of [-1, 1]) { ell(L * 0.42, sg * Hh * 0.38, L * 0.12, Hh * 0.14); ctx.fill(); }
-  ctx.fillStyle = bodyGrad(T, Hh); ell(0, 0, L * 0.34, Hh * 0.4); ctx.fill();
-  ctx.fillStyle = '#2a1a10'; ctx.font = `800 ${Math.max(8, Hh * 0.38)}px "Baloo 2", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('✸', 0, 1);
-  eye(L * 0.2, -Hh * 0.14, Math.max(1.5, Hh * 0.08)); eye(L * 0.2, Hh * 0.14, Math.max(1.5, Hh * 0.08));
+
+function drawCrayfish(L, Hh, T, t) {
+  const k = T.ink, snip = (Math.sin(t * 4) + 1) / 2, flick = Math.sin(t * 6) * 0.06;
+  for (const sg of [-1, 1]) {
+    brush(qpts(L * 0.25, sg * Hh * 0.05, L * 0.55, sg * Hh * 0.1, L * 0.35, sg * Hh * (0.5 + flick), 8), Math.max(1, Hh * 0.02), INK(0.55), 'end');
+    for (let i = 0; i < 4; i++) brush([[L * (0.12 - i * 0.07), sg * Hh * 0.08], [L * (0.1 - i * 0.07), sg * Hh * 0.2], [L * (0.05 - i * 0.07), sg * Hh * 0.27]], Math.max(1, Hh * 0.025), INK(0.6), 'end');
+    brush([[L * 0.18, sg * Hh * 0.08], [L * 0.3, sg * Hh * 0.2], [L * 0.36, sg * Hh * 0.3]], Hh * 0.07, k.wash, 'none');
+    ctx.save(); ctx.translate(L * 0.42, sg * Hh * 0.32); ctx.rotate(sg * 0.2);
+    ctx.fillStyle = k.wash; ell(0, 0, L * 0.1, Hh * 0.07); ctx.fill();
+    ctx.strokeStyle = INK(0.65); ctx.lineWidth = Math.max(1, Hh * 0.022); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(L * 0.06, 0); ctx.lineTo(L * 0.14, -sg * Hh * (0.02 + snip * 0.04)); ctx.moveTo(L * 0.06, 0); ctx.lineTo(L * 0.14, sg * Hh * 0.03); ctx.stroke();
+    ctx.restore();
+  }
+  for (let i = 0; i < 5; i++) { const x = -L * (0.06 + i * 0.065), wd = Hh * (0.13 - i * 0.015); ctx.fillStyle = k.wash; ell(x, flick * Hh * i * 0.3, L * 0.04, wd); ctx.fill(); ctx.strokeStyle = INK(0.45); ctx.lineWidth = Math.max(0.8, Hh * 0.015); ctx.stroke(); }
+  ctx.fillStyle = k.wash; ctx.beginPath(); ctx.moveTo(-L * 0.36, flick * Hh * 1.5); ctx.lineTo(-L * 0.48, -Hh * 0.12 + flick * Hh * 1.5); ctx.lineTo(-L * 0.48, Hh * 0.12 + flick * Hh * 1.5); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = k.wash; ell(L * 0.1, 0, L * 0.17, Hh * 0.13); ctx.fill();
+  brush(qpts(L * 0.26, -Hh * 0.05, L * 0.12, -Hh * 0.16, -L * 0.06, -Hh * 0.1, 8), Math.max(1, Hh * 0.03), INK(0.7));
+  brush(qpts(L * 0.26, Hh * 0.05, L * 0.12, Hh * 0.16, -L * 0.06, Hh * 0.1, 8), Math.max(1, Hh * 0.03), INK(0.7));
+  inkEye(L * 0.26, -Hh * 0.05, Math.max(1.2, Hh * 0.025)); inkEye(L * 0.26, Hh * 0.05, Math.max(1.2, Hh * 0.025));
 }
-function drawEel(L, Hh, T, t) {
-  ctx.strokeStyle = T.body[1]; ctx.lineCap = 'round'; ctx.lineWidth = Hh * 0.9;
-  ctx.beginPath(); for (let s = 0; s <= 12; s++) { const x = L * 0.45 - s / 12 * L, y = Math.sin(t * 8 - s * 0.7) * Hh * 0.6 * (s / 12); s ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke();
-  ctx.strokeStyle = T.body[0]; ctx.lineWidth = Hh * 0.35; ctx.stroke();
-  eye(L * 0.38, -Hh * 0.12, Math.max(1.5, Hh * 0.18));
+
+function drawInkTurtle(L, Hh, T, t) {
+  const k = T.ink, fl = Math.sin(t * 3) * 0.45;
+  for (const sg of [-1, 1]) {
+    ctx.save(); ctx.translate(L * 0.15, sg * Hh * 0.3); ctx.rotate(sg * (0.6 + fl)); ctx.fillStyle = k.skin; ell(0, sg * Hh * 0.16, L * 0.08, Hh * 0.22); ctx.fill(); ctx.strokeStyle = INK(0.55); ctx.lineWidth = Math.max(1, Hh * 0.02); ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.translate(-L * 0.22, sg * Hh * 0.27); ctx.rotate(sg * (0.9 - fl * 0.6)); ctx.fillStyle = k.skin; ell(0, sg * Hh * 0.09, L * 0.05, Hh * 0.13); ctx.fill(); ctx.restore();
+  }
+  ctx.fillStyle = k.skin; ell(L * 0.42, 0, L * 0.09, Hh * 0.12); ctx.fill(); ctx.strokeStyle = INK(0.55); ctx.lineWidth = Math.max(1, Hh * 0.02); ctx.stroke();
+  inkEye(L * 0.45, -Hh * 0.06, Math.max(1.2, Hh * 0.03)); inkEye(L * 0.45, Hh * 0.06, Math.max(1.2, Hh * 0.03));
+  ctx.fillStyle = k.wash; ell(0, 0, L * 0.36, Hh * 0.42); ctx.fill();
+  ctx.strokeStyle = INK(0.55); ctx.lineWidth = Math.max(1.2, Hh * 0.025);
+  const hex = (x, y, r) => { ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = i * TAU / 6; i ? ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 1.1) : ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 1.1); } ctx.closePath(); ctx.stroke(); };
+  hex(0, 0, L * 0.11); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + PI / 6; hex(Math.cos(a) * L * 0.21, Math.sin(a) * Hh * 0.25, L * 0.08); }
+  brush(qpts(L * 0.36, -Hh * 0.05, L * 0.2, -Hh * 0.5, -L * 0.34, -Hh * 0.1, 12), Math.max(1.5, Hh * 0.05), INK(0.75));
+  brush(qpts(L * 0.36, Hh * 0.05, L * 0.2, Hh * 0.5, -L * 0.34, Hh * 0.1, 12), Math.max(1.5, Hh * 0.05), INK(0.75));
 }
-const DRAW = {fish: drawGenericFish, angel: drawAngel, puffer: drawPuffer, jelly: drawJelly, octo: drawOcto, turtle: drawTurtle, ray: drawRay, shark: drawShark, hammer: drawHammer, seahorse: drawSeahorse, squid: drawSquid, kraken: drawKraken, crab: drawCrab, eel: drawEel};
+
+function drawSalamander(L, Hh, T, t) {
+  const k = T.ink, wv = s => Math.sin(t * 2.2 - s * 3) * Hh * 0.07 * (0.3 + s);
+  const spine = []; for (let i = 0; i <= 16; i++) { const s = i / 16; spine.push([L * (0.38 - s * 0.9), wv(s)]); }
+  for (const [s, sg, ph] of [[0.18, -1, 0], [0.18, 1, PI], [0.55, -1, PI], [0.55, 1, 0]]) {
+    const step = Math.sin(t * 2.2 + ph) * 0.15, bx = L * (0.38 - s * 0.9), by = wv(s);
+    const kx = bx + L * (0.02 + step * 0.3), ky = by + sg * Hh * 0.3, fx = bx + L * (0.08 + step * 0.6), fy = by + sg * Hh * 0.44;
+    brush([[bx, by], [kx, ky], [fx, fy]], Hh * 0.07, k.wash, 'end');
+    for (let j = -1; j <= 1; j++) brush([[fx, fy], [fx + L * 0.04 + j * L * 0.02, fy + sg * Hh * 0.04]], Math.max(1, Hh * 0.018), INK(0.6), 'end');
+  }
+  brush(spine, Hh * 0.3, k.wash, 'end');
+  for (let i = 0; i < 14; i++) { const s = pondHash(i + 60) * 0.8, p = [L * (0.38 - s * 0.9), wv(s)]; ctx.fillStyle = INK(0.3); ell(p[0], p[1] + (pondHash(i + 70) - 0.5) * Hh * 0.18 * (1 - s), Hh * 0.035, Hh * 0.025); ctx.fill(); }
+  ctx.fillStyle = k.wash; ell(L * 0.38, wv(0), L * 0.12, Hh * 0.19); ctx.fill();
+  ctx.strokeStyle = INK(0.65); ctx.lineWidth = Math.max(1.2, Hh * 0.02); ctx.stroke();
+  brush(spine.map(p => [p[0], p[1] - Hh * 0.13]).slice(0, 14), Math.max(1.2, Hh * 0.025), INK(0.6));
+  brush(spine.map(p => [p[0], p[1] + Hh * 0.13]).slice(0, 14), Math.max(1.2, Hh * 0.025), INK(0.6));
+  inkEye(L * 0.43, wv(0) - Hh * 0.1, Math.max(1.4, Hh * 0.02)); inkEye(L * 0.43, wv(0) + Hh * 0.1, Math.max(1.4, Hh * 0.02));
+}
+
+function drawLanternJelly(L, Hh, T, t) {
+  const k = T.ink, p = 1 + Math.sin(t * 2.5) * 0.07, r = Hh * 0.4;
+  for (let i = 0; i < 7; i++) { const y0 = (i - 3) * r * 0.22, pts = []; for (let s = 0; s <= 10; s++) pts.push([-r * 0.6 - s * L * 0.05, y0 * (1 + s * 0.06) + Math.sin(t * 3 + s * 0.8 + i) * Hh * 0.04]); brush(pts, Math.max(1.5, Hh * 0.02), 'rgba(240,215,160,.5)', 'end'); }
+  const g = ctx.createRadialGradient(0, 0, r * 0.05, 0, 0, r * p);
+  g.addColorStop(0, 'rgba(255,235,170,.95)'); g.addColorStop(0.45, k.wash); g.addColorStop(1, 'rgba(255,240,215,.25)');
+  ctx.fillStyle = g; ell(0, 0, r * p, r * p); ctx.fill();
+  for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; brush([[Math.cos(a) * r * 0.2, Math.sin(a) * r * 0.2], [Math.cos(a) * r * 0.6 * p, Math.sin(a) * r * 0.6 * p], [Math.cos(a) * r * 0.95 * p, Math.sin(a) * r * 0.95 * p]], Math.max(1, Hh * 0.012), INK(0.35), 'both'); }
+  const ring = []; for (let i = 0; i <= 48; i++) { const a = i / 48 * TAU; const rr2 = r * p * (1 + Math.sin(a * 12 + t * 3) * 0.03); ring.push([Math.cos(a) * rr2, Math.sin(a) * rr2]); }
+  brush(ring, Math.max(1.5, Hh * 0.025), INK(0.55), 'none');
+}
+
+function drawDragonCarp(L, Hh, T, t) {
+  const k = T.ink, w = Hh * 0.5 * (k.fat || 1);
+  for (let i = 0; i < 6; i++) { const x = L * (0.2 - i * 0.1), fl = Math.sin(t * 5 + i) * Hh * 0.06; for (const sg of [-1, 1]) brush(qpts(x, sg * w * 0.7, x - L * 0.04, sg * (w * 1.1 + fl), x - L * 0.12, sg * (w * 1.35 + fl * 1.5), 6), Hh * 0.08, 'rgba(214,72,42,.55)', 'end'); }
+  drawInkFish(L, Hh, T, t);
+  for (const sg of [-1, 1]) {
+    const base = [L * 0.36, sg * w * 0.3];
+    brush(qpts(base[0], base[1], L * 0.3, sg * w * 0.9, L * 0.2, sg * w * 1.25, 8), Math.max(2, Hh * 0.06), INK(0.8), 'end');
+    brush(qpts(L * 0.29, sg * w * 0.85, L * 0.33, sg * w * 1.15, L * 0.3, sg * w * 1.4, 5), Math.max(1.5, Hh * 0.04), INK(0.75), 'end');
+  }
+  const pts = []; for (let i = 0; i <= 12; i++) { const s = i / 12; pts.push([L * (0.3 - s * 0.6), Math.sin(t * 4 - s * 5) * Hh * 0.06]); }
+  brush(pts, Hh * 0.12, 'rgba(214,72,42,.7)', 'end');
+}
+
+function drawOrochi(L, Hh, T, t) {
+  const k = T.ink;
+  const coil = []; for (let i = 0; i <= 50; i++) { const a = i / 50 * TAU * 1.6 + t * 0.2, r = Hh * (0.12 + i / 50 * 0.16); coil.push([-L * 0.15 + Math.cos(a) * r, Math.sin(a) * r]); }
+  brush(coil, Hh * 0.13, k.wash, 'end');
+  brush(coil, Math.max(1.5, Hh * 0.02), INK(0.6), 'end');
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 7 - 0.5) * 2.0 + Math.sin(t * 1.4 + i) * 0.12, len = L * (0.42 + (i % 2) * 0.06);
+    const hx = -L * 0.12 + Math.cos(a) * len, hy = Math.sin(a) * len * 0.75;
+    const cx2 = -L * 0.1 + Math.cos(a) * len * 0.5 + Math.sin(t * 2 + i) * Hh * 0.08, cy2 = Math.sin(a) * len * 0.35;
+    const neck = qpts(-L * 0.12, Math.sin(a) * Hh * 0.08, cx2, cy2, hx, hy, 10);
+    brush(neck, Hh * 0.09, k.wash, 'end'); brush(neck, Math.max(1.2, Hh * 0.018), INK(0.65), 'end');
+    ctx.save(); ctx.translate(hx, hy); ctx.rotate(Math.atan2(hy - cy2, hx - cx2));
+    ctx.fillStyle = k.wash; ctx.beginPath(); ctx.moveTo(Hh * 0.12, 0); ctx.quadraticCurveTo(0, -Hh * 0.07, -Hh * 0.05, 0); ctx.quadraticCurveTo(0, Hh * 0.07, Hh * 0.12, 0); ctx.fill();
+    ctx.strokeStyle = INK(0.75); ctx.lineWidth = Math.max(1, Hh * 0.012); ctx.stroke();
+    ctx.fillStyle = '#d6482a'; ell(Hh * 0.03, -Hh * 0.03, Hh * 0.015, Hh * 0.015); ctx.fill(); ell(Hh * 0.03, Hh * 0.03, Hh * 0.015, Hh * 0.015); ctx.fill();
+    if (Math.sin(t * 3 + i * 2) > 0.7) brush([[Hh * 0.12, 0], [Hh * 0.17, 0], [Hh * 0.2, -Hh * 0.015]], Math.max(1, Hh * 0.01), '#c0392b', 'end');
+    ctx.restore();
+  }
+}
+
+function drawInkCrab(L, Hh, T, t) {
+  const k = T.ink, w = Math.sin(t * 8) * 0.2;
+  for (const sg of [-1, 1]) for (let i = 0; i < 3; i++) brush([[-L * 0.08 + i * L * 0.12, sg * Hh * 0.22], [-L * 0.16 + i * L * 0.12, sg * Hh * (0.45 + (i % 2 ? w : -w) * 0.5)], [-L * 0.22 + i * L * 0.12, sg * Hh * (0.62 + (i % 2 ? w : -w))]], Math.max(1.5, Hh * 0.07), INK(0.7), 'end');
+  for (const sg of [-1, 1]) { ctx.fillStyle = k.wash; ell(L * 0.42, sg * Hh * 0.36, L * 0.12, Hh * 0.13); ctx.fill(); ctx.strokeStyle = INK(0.7); ctx.lineWidth = Math.max(1, Hh * 0.04); ctx.stroke(); }
+  ctx.fillStyle = k.wash; ell(0, 0, L * 0.34, Hh * 0.4); ctx.fill(); ctx.strokeStyle = INK(0.75); ctx.lineWidth = Math.max(1.2, Hh * 0.05); ctx.stroke();
+  // the vermilion seal that marks it as the blast crab
+  const r = Hh * 0.2, pulse = 1 + Math.sin(t * 6) * 0.08;
+  ctx.fillStyle = '#c8321f'; ell(-L * 0.02, 0, r * pulse, r * pulse); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,240,220,.9)'; ctx.lineWidth = Math.max(1, Hh * 0.035);
+  for (let i = 0; i < 4; i++) { const a = i * PI / 4; ctx.beginPath(); ctx.moveTo(-L * 0.02 - Math.cos(a) * r * 0.6, -Math.sin(a) * r * 0.6); ctx.lineTo(-L * 0.02 + Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6); ctx.stroke(); }
+  inkEye(L * 0.22, -Hh * 0.14, Math.max(1.4, Hh * 0.07)); inkEye(L * 0.22, Hh * 0.14, Math.max(1.4, Hh * 0.07));
+}
+
+function drawInkEel(L, Hh, T, t) {
+  const k = T.ink, pts = [];
+  for (let s = 0; s <= 16; s++) { const u = s / 16; pts.push([L * 0.45 - u * L, Math.sin(t * 8 - u * 9) * Hh * 0.6 * u]); }
+  brush(pts, Hh * 0.95, k.wash, 'end');
+  brush(pts.map(p => [p[0], p[1] - Hh * 0.28]), Math.max(1, Hh * 0.08), INK(0.7), 'end');
+  brush(pts.map(p => [p[0], p[1] + Hh * 0.28]), Math.max(1, Hh * 0.08), INK(0.7), 'end');
+  if (Math.sin(t * 2.3) > 0.4) { ctx.strokeStyle = 'rgba(255,245,170,.9)'; ctx.lineWidth = Math.max(1, Hh * 0.1); ctx.beginPath(); for (let s = 0; s <= 6; s++) { const p = pts[s * 2]; ctx.lineTo(p[0], p[1] + (s % 2 ? -1 : 1) * Hh * 0.25); } ctx.stroke(); }
+  inkEye(L * 0.38, -Hh * 0.15, Math.max(1.4, Hh * 0.13)); inkEye(L * 0.38, Hh * 0.15, Math.max(1.4, Hh * 0.13));
+}
+
+const DRAW = {ink: drawInkFish, frog: drawFrog, snail: drawSnail, beetle: drawBeetle, crayfish: drawCrayfish, turtle: drawInkTurtle, salamander: drawSalamander,
+  jelly: drawLanternJelly, dragon: drawDragonCarp, orochi: drawOrochi, crab: drawInkCrab, eel: drawInkEel};
 function drawFish(f) {
   const T = f.type, L = f.len, Hh = f.h, t = time + f.phase;
   // value ring: one color per group, the same in every scene
-  if (!f.dead) { const R = Math.max(L * 0.5, Hh * 0.55) + 4 * S; ctx.strokeStyle = GROUPS[T.group].ring; ctx.globalAlpha = 0.45; ctx.lineWidth = Math.max(1.5, 2 * S); ctx.setLineDash([4 * S, 5 * S]); ell(f.x, f.y, R, R); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
+  if (!f.dead) { // the group ring, painted as an enso (one open brush circle)
+    const R = Math.max(L * 0.5, Hh * 0.55) + 4 * S, a0 = f.phase * 3 + time * 0.15, pts = [];
+    for (let i = 0; i <= 26; i++) { const a = a0 + i / 26 * TAU * 0.86; pts.push([f.x + Math.cos(a) * R, f.y + Math.sin(a) * R]); }
+    ctx.globalAlpha = 0.6; brush(pts, Math.max(2, 3.4 * S), GROUPS[T.group].ring); ctx.globalAlpha = 1;
+  }
   ctx.save(); ctx.translate(f.x, f.y);
   if (f.dead) { const k = f.dieT / 0.7; ctx.rotate(f.dieT * 9); ctx.globalAlpha = Math.max(0, 1 - k); ctx.scale(1 + k * 0.4, 1 + k * 0.4); }
   ctx.rotate(f.heading);
   if (T.glow) { ctx.shadowColor = T.glow; ctx.shadowBlur = 18 * S; }
   DRAW[T.kind](L, Hh, T, t);
   ctx.shadowBlur = 0;
-  if (f.flash > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,240,200,.45)'; ell(0, 0, L * 0.4, Hh * 0.45); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; }
+  if (f.flash > 0) { ctx.fillStyle = 'rgba(214,72,42,.35)'; ell(0, 0, L * 0.4, Hh * 0.45); ctx.fill(); }
   ctx.restore();
 }
 function drawSeat(s) {
   const pw = s.plateW, ph = 42 * S, P = pivotDist();
   ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.normal + PI / 2);
-  ctx.fillStyle = 'rgba(3,18,26,.86)'; rr(-pw / 2, -ph, pw, ph + 6, 12 * S); ctx.fill();
+  ctx.fillStyle = 'rgba(28,24,20,.92)'; rr(-pw / 2, -ph, pw, ph + 6, 12 * S); ctx.fill();
   ctx.strokeStyle = s.color; ctx.globalAlpha = 0.75; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1;
   ctx.save(); ctx.translate(0, -P); ctx.rotate(s.off);
   if (s.mode === 'gun') {
     const lvl = Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet)))), bl = (40 + lvl * 4) * S, bw = (12 + lvl * 1.7) * S, rec = s.recoil * 6 * S;
-    const g = ctx.createLinearGradient(-bw / 2, 0, bw / 2, 0); g.addColorStop(0, '#5d6b74'); g.addColorStop(0.45, '#e9f1f4'); g.addColorStop(1, '#4a565e');
-    ctx.fillStyle = g; rr(-bw / 2, -bl + rec, bw, bl, bw * 0.3); ctx.fill();
-    ctx.fillStyle = s.color; rr(-bw / 2 - 2 * S, -bl + rec, bw + 4 * S, 7 * S, 3 * S); ctx.fill();
+    // deck gun: dark iron barrel, cooling rings, a band in the player's colour at the muzzle
+    const g = ctx.createLinearGradient(-bw / 2, 0, bw / 2, 0); g.addColorStop(0, '#26231f'); g.addColorStop(0.45, '#8a857a'); g.addColorStop(1, '#1e1b18');
+    ctx.fillStyle = g; rr(-bw / 2, -bl + rec, bw, bl, bw * 0.2); ctx.fill();
+    ctx.strokeStyle = 'rgba(20,16,12,.8)'; ctx.lineWidth = Math.max(1, 1.4 * S);
+    for (let k = 1; k <= 3; k++) { const y = -bl * (0.25 + k * 0.15) + rec; ctx.beginPath(); ctx.moveTo(-bw / 2, y); ctx.lineTo(bw / 2, y); ctx.stroke(); }
+    ctx.fillStyle = s.color; rr(-bw / 2 - 2 * S, -bl + rec, bw + 4 * S, 7 * S, 2 * S); ctx.fill();
+    if (s.recoil > 0.45) { // muzzle flash: vermilion and gold burst with an ink smoke puff
+      const k = (s.recoil - 0.45) / 0.55, mx = 0, my = -bl + rec - 6 * S, fr = (10 + lvl * 2) * S * (0.6 + k * 0.6);
+      ctx.fillStyle = `rgba(40,34,28,${0.35 * k})`; ell(mx + 4 * S, my - fr * 0.6, fr * 0.9, fr * 0.7); ctx.fill();
+      ctx.fillStyle = `rgba(214,72,42,${0.9 * k})`; ctx.beginPath();
+      for (let i = 0; i < 10; i++) { const a = -PI / 2 + (i - 4.5) * 0.32, r = i % 2 ? fr * 0.45 : fr; ctx.lineTo(mx + Math.cos(a) * r, my + Math.sin(a) * r); }
+      ctx.closePath(); ctx.fill(); ctx.fillStyle = `rgba(255,214,110,${k})`; ell(mx, my - fr * 0.15, fr * 0.3, fr * 0.4); ctx.fill();
+    }
   } else {
     ctx.strokeStyle = '#c99a5a'; ctx.lineWidth = 5 * S; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -64 * S); ctx.stroke();
     ctx.strokeStyle = s.color; ctx.lineWidth = 3 * S; ctx.beginPath(); ctx.moveTo(0, -8 * S); ctx.lineTo(0, -22 * S); ctx.stroke();
   }
   ctx.restore();
-  const bg2 = ctx.createRadialGradient(-6 * S, -P - 6 * S, 2, 0, -P, 22 * S); bg2.addColorStop(0, '#f2f6f8'); bg2.addColorStop(1, '#3b474f');
+  const bg2 = ctx.createRadialGradient(-6 * S, -P - 6 * S, 2, 0, -P, 22 * S); bg2.addColorStop(0, '#a8a294'); bg2.addColorStop(1, '#24201b');
   ctx.fillStyle = bg2; ell(0, -P, 20 * S, 20 * S); ctx.fill(); ctx.strokeStyle = s.color; ctx.lineWidth = 3 * S; ctx.stroke();
+  ctx.fillStyle = 'rgba(240,230,205,.55)'; for (let k = 0; k < 8; k++) { const a = k * PI / 4; ell(Math.cos(a) * 14 * S, -P + Math.sin(a) * 14 * S, 1.3 * S, 1.3 * S); ctx.fill(); }
   const half = pw / 2 - 26 * S, big = clamp(half / 4.4, 9, 18 * S), small = clamp(big * 0.68, 8, 12 * S);
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = s.color; ctx.font = `700 ${small}px "Baloo 2", system-ui, sans-serif`; ctx.textAlign = 'left';
+  ctx.fillStyle = s.color; ctx.font = `700 ${small}px "Zen Kaku Gothic New", system-ui, sans-serif`; ctx.textAlign = 'left';
   ctx.fillText(`P${s.i + 1} · ${s.mode === 'gun' ? 'GUN' : 'POLE'}${s.isBot && running && half > 90 * S ? ' · DEMO' : ''}`, -pw / 2 + 9 * S, -ph + small + 5 * S, half);
-  ctx.fillStyle = '#fff'; ctx.font = `800 ${big}px "Baloo 2", system-ui, sans-serif`;
+  ctx.fillStyle = '#fff'; ctx.font = `800 ${big}px "Zen Kaku Gothic New", system-ui, sans-serif`;
   ctx.fillText(fmt(s.points), -pw / 2 + 9 * S, -7 * S, half);
-  ctx.textAlign = 'right'; ctx.fillStyle = '#93b9b8'; ctx.font = `700 ${small}px "Baloo 2", system-ui, sans-serif`;
+  ctx.textAlign = 'right'; ctx.fillStyle = '#b8ad92'; ctx.font = `700 ${small}px "Zen Kaku Gothic New", system-ui, sans-serif`;
   if (s.mode === 'gun') {
     ctx.fillText(s.lock ? 'LOCK · BET' : 'BET', pw / 2 - 9 * S, -ph + small + 5 * S);
-    ctx.fillStyle = '#ffc94a'; ctx.font = `800 ${big}px "Baloo 2", system-ui, sans-serif`; ctx.fillText(s.bet, pw / 2 - 9 * S, -7 * S);
+    ctx.fillStyle = '#ffc94a'; ctx.font = `800 ${big}px "Zen Kaku Gothic New", system-ui, sans-serif`; ctx.fillText(s.bet, pw / 2 - 9 * S, -7 * S);
   } else {
     const B = BAITS[s.bait];
     ctx.fillText(B.name, pw / 2 - 9 * S, -ph + small + 5 * S, half);
-    ctx.fillStyle = '#ffc94a'; ctx.font = `800 ${big}px "Baloo 2", system-ui, sans-serif`; ctx.fillText(B.cost, pw / 2 - 9 * S, -7 * S);
+    ctx.fillStyle = '#ffc94a'; ctx.font = `800 ${big}px "Zen Kaku Gothic New", system-ui, sans-serif`; ctx.fillText(B.cost, pw / 2 - 9 * S, -7 * S);
   }
   ctx.textAlign = 'center';
-  if (running && s.points <= 0 && !s.isBot) { ctx.globalAlpha = 0.6 + Math.sin(time * 6) * 0.4; ctx.fillStyle = s.color; ctx.font = `800 ${14 * S}px "Baloo 2", system-ui, sans-serif`; ctx.fillText('Add credits to play', 0, -ph - 70 * S); ctx.globalAlpha = 1; }
-  if (s.msg) { ctx.globalAlpha = Math.min(1, (1.6 - s.msg.t) / 0.4); ctx.fillStyle = '#fff'; ctx.font = `800 ${13 * S}px "Baloo 2", system-ui, sans-serif`; ctx.lineWidth = 4 * S; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(s.msg.text, 0, -ph - 92 * S); ctx.fillText(s.msg.text, 0, -ph - 92 * S); ctx.globalAlpha = 1; }
+  if (running && s.points <= 0 && !s.isBot) { ctx.globalAlpha = 0.6 + Math.sin(time * 6) * 0.4; ctx.fillStyle = s.color; ctx.font = `800 ${14 * S}px "Zen Kaku Gothic New", system-ui, sans-serif`; ctx.lineWidth = 4 * S; ctx.strokeStyle = 'rgba(28,24,20,.75)'; ctx.strokeText('Add credits to play', 0, -ph - 70 * S); ctx.fillText('Add credits to play', 0, -ph - 70 * S); ctx.globalAlpha = 1; }
+  if (s.msg) { ctx.globalAlpha = Math.min(1, (1.6 - s.msg.t) / 0.4); ctx.fillStyle = '#fff'; ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", system-ui, sans-serif`; ctx.lineWidth = 4 * S; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(s.msg.text, 0, -ph - 92 * S); ctx.fillText(s.msg.text, 0, -ph - 92 * S); ctx.globalAlpha = 1; }
   ctx.restore();
   // cast aim while charging
   if (s.mode === 'pole' && s.charge >= 0 && !s.bobber) {
@@ -2053,7 +2291,7 @@ function drawBobber(bb) {
     ctx.strokeStyle = green ? '#58e07a' : '#ffc94a'; ctx.lineWidth = 3 * S; ctx.stroke();
     ctx.fillStyle = green ? '#58e07a' : '#ffc94a'; ctx.globalAlpha = green ? 0.25 + 0.2 * Math.sin(time * 20) : 0.12; rr(x, y, w, h, 10 * S); ctx.fill(); ctx.globalAlpha = 1;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#fff'; ctx.font = `800 ${13 * S}px "Baloo 2", system-ui, sans-serif`; ctx.fillText(`${bb.fish.type.name} · ${green ? 'PULL!' : 'wait'}`, bb.x, y + 15 * S, w - 10);
+    ctx.fillStyle = '#fff'; ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", system-ui, sans-serif`; ctx.fillText(`${bb.fish.type.name} · ${green ? 'PULL!' : 'wait'}`, bb.x, y + 15 * S, w - 10);
     for (let k = 0; k < F.need; k++) { ctx.fillStyle = k < F.got ? '#58e07a' : 'rgba(255,255,255,.25)'; ell(bb.x + (k - (F.need - 1) / 2) * 16 * S, y + 33 * S, 5 * S, 5 * S); ctx.fill(); }
   }
 }
@@ -2098,7 +2336,7 @@ function drawFishShadow(f, cam) {
   const off = (14 + L * 0.16) * S * hgt;
   const x = f.x + off * 0.62 + cam.x, y = f.y + off + cam.y;
   ctx.save(); ctx.translate(x, y); ctx.rotate(f.heading);
-  const spread = 1 + hgt * 0.35, al = (0.34 - hgt * 0.16) * k;
+  const spread = 1 + hgt * 0.35, al = (0.26 - hgt * 0.12) * k;
   ctx.fillStyle = `rgba(2,18,14,${al * 0.5})`; ell(0, 0, L * 0.5 * spread * 1.15, Hh * 0.46 * spread * 1.3); ctx.fill();
   ctx.fillStyle = `rgba(2,18,14,${al})`; ell(0, 0, L * 0.44 * spread, Hh * 0.38 * spread); ctx.fill();
   ctx.restore();
@@ -2113,7 +2351,7 @@ function drawSky(cam) {
     for (let j = 0; j < 5; j++) {
       const ox = (pondHash(i * 10 + j) - 0.5) * 320 * S, oy = (pondHash(i * 10 + j + 5) - 0.5) * 160 * S, r = (110 + 120 * pondHash(i * 10 + j + 9)) * S;
       const g = ctx.createRadialGradient(cx + ox, cy + oy, 0, cx + ox, cy + oy, r);
-      g.addColorStop(0, 'rgba(4,20,24,.13)'); g.addColorStop(0.6, 'rgba(4,20,24,.07)'); g.addColorStop(1, 'rgba(4,20,24,0)');
+      g.addColorStop(0, 'rgba(40,50,48,.06)'); g.addColorStop(0.6, 'rgba(40,50,48,.03)'); g.addColorStop(1, 'rgba(40,50,48,0)');
       ctx.fillStyle = g; ctx.fillRect(cx + ox - r, cy + oy - r, r * 2, r * 2);
     }
   }
@@ -2136,7 +2374,7 @@ function drawLeaf(x, y, L, a, col) {
 }
 function drawPondSurface() {
   // pollen and seeds floating on top (these are the old bubbles, same movement)
-  for (const b of bubbles) { ctx.fillStyle = 'rgba(250,240,190,.32)'; ell(b.x, b.y, b.r * 0.55, b.r * 0.55); ctx.fill(); }
+  for (const b of bubbles) { ctx.fillStyle = 'rgba(200,170,90,.35)'; ell(b.x, b.y, b.r * 0.55, b.r * 0.55); ctx.fill(); }
   // ripples where something touched the surface
   ctx.lineWidth = 1.5 * S;
   for (let i = 0; i < 7; i++) {
@@ -2144,7 +2382,7 @@ function drawPondSurface() {
     const x = W * (0.12 + 0.76 * pondHash(i * 131 + c)), y = H * (0.1 + 0.8 * pondHash(i * 71 + c * 3.1));
     for (let ring = 0; ring < 2; ring++) {
       const r = (6 + 70 * fr) * S * (ring ? 0.6 : 1), al = (1 - fr) * (ring ? 0.22 : 0.32);
-      ctx.strokeStyle = `rgba(225,250,240,${al})`; ell(x, y, r, r * 0.92); ctx.stroke();
+      ctx.strokeStyle = `rgba(40,60,55,${al * 0.8})`; ell(x, y, r, r * 0.92); ctx.stroke();
     }
   }
   // leaves drifting across on the surface
@@ -2198,9 +2436,12 @@ function drawScene() {
   }
   for (const n of nets) {
     const dur = n.boom ? 0.7 : 0.4, k = n.t / dur, r = n.r * (n.boom ? 0.3 + k * 0.8 : 0.5 + k * 0.7);
-    ctx.globalAlpha = 1 - k; ctx.strokeStyle = n.color; ctx.lineWidth = n.boom ? 6 * S : 2;
-    ell(n.x, n.y, r, r); ctx.stroke();
-    if (!n.boom) { ell(n.x, n.y, r * 0.6, r * 0.6); ctx.stroke(); ctx.beginPath(); for (let a = 0; a < 8; a++) { ctx.moveTo(n.x, n.y); ctx.lineTo(n.x + Math.cos(a * PI / 4) * r, n.y + Math.sin(a * PI / 4) * r); } ctx.stroke(); }
+    ctx.globalAlpha = 1 - k; ctx.strokeStyle = n.color; ctx.lineWidth = n.boom ? 6 * S : 2.5 * S;
+    ell(n.x, n.y, r, r * 0.92); ctx.stroke();
+    ctx.strokeStyle = 'rgba(30,26,22,.5)'; ctx.lineWidth = 1.5 * S; ell(n.x, n.y, r * 0.62, r * 0.58); ctx.stroke();
+    // splash droplets thrown out by the hit (positions fixed by where it hit, so no random numbers)
+    ctx.fillStyle = n.boom ? 'rgba(214,72,42,.8)' : 'rgba(30,26,22,.55)';
+    for (let i = 0; i < 9; i++) { const a = pondHash(i + Math.floor(n.x) * 0.37) * TAU, d = r * (0.7 + 0.6 * pondHash(i * 5 + Math.floor(n.y))), dr = (n.boom ? 4 : 2.4) * S * (1 - k * 0.6); ell(n.x + Math.cos(a) * d, n.y + Math.sin(a) * d, dr, dr); ctx.fill(); }
     ctx.globalAlpha = 1;
   }
   for (const b of bullets) {
@@ -2226,23 +2467,23 @@ function drawScene() {
   for (const p of pops) {
     const k = p.t / 1.3, sz = (p.big ? 30 : p.small ? 14 : 20) * S;
     ctx.globalAlpha = 1 - k * k;
-    ctx.font = p.small ? `800 ${sz}px "Baloo 2", sans-serif` : `400 ${sz}px Bungee, "Arial Black", sans-serif`;
+    ctx.font = p.small ? `800 ${sz}px "Zen Kaku Gothic New", sans-serif` : `400 ${sz}px "Yuji Syuku", serif`;
     ctx.lineWidth = 4 * S; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(p.text, p.x, p.y - k * 50 * S);
     ctx.fillStyle = p.color; ctx.fillText(p.text, p.x, p.y - k * 50 * S);
   }
   ctx.globalAlpha = 1;
   if (sceneTag && running) {
     const a = Math.min(1, sceneTag.t / 0.4, (3 - sceneTag.t) / 0.6);
-    ctx.globalAlpha = Math.max(0, a) * 0.85; ctx.font = `400 ${18 * S}px Bungee, "Arial Black", sans-serif`;
-    ctx.lineWidth = 5 * S; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(sceneTag.text, W / 2, 90 * S); ctx.fillStyle = '#9ff5e8'; ctx.fillText(sceneTag.text, W / 2, 90 * S); ctx.globalAlpha = 1;
+    ctx.globalAlpha = Math.max(0, a) * 0.85; ctx.font = `400 ${18 * S}px "Yuji Syuku", serif`;
+    ctx.lineWidth = 5 * S; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(sceneTag.text, W / 2, 90 * S); ctx.fillStyle = '#f1ead8'; ctx.fillText(sceneTag.text, W / 2, 90 * S); ctx.globalAlpha = 1;
   }
   if (banner) {
     const k = banner.t, sc = k < 0.25 ? 0.6 + k / 0.25 * 0.4 : 1, al = Math.min(1, (banner.dur - k) / 0.4);
     ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(sc, sc); ctx.globalAlpha = Math.max(0, al);
     const sz = clamp(W / 14, 26, 64 * S);
-    ctx.font = `400 ${sz}px Bungee, "Arial Black", sans-serif`; ctx.lineWidth = 8 * S; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(banner.text, 0, 0);
+    ctx.font = `400 ${sz}px "Yuji Syuku", serif`; ctx.lineWidth = 8 * S; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(banner.text, 0, 0);
     ctx.fillStyle = banner.color; ctx.fillText(banner.text, 0, 0);
-    ctx.font = `800 ${sz * 0.42}px "Baloo 2", system-ui, sans-serif`; ctx.lineWidth = 5 * S; ctx.strokeText(banner.sub, 0, sz * 0.8);
+    ctx.font = `800 ${sz * 0.42}px "Zen Kaku Gothic New", system-ui, sans-serif`; ctx.lineWidth = 5 * S; ctx.strokeText(banner.sub, 0, sz * 0.8);
     ctx.fillStyle = '#fff'; ctx.fillText(banner.sub, 0, sz * 0.8); ctx.restore();
   }
   if (settings.panel) drawPanel();
@@ -2261,7 +2502,7 @@ function drawPanel() {
   lines.push(`Season ${season.name}${LAW.season_length_waves > 0 ? ` (wave ${season.wave} of ${LAW.season_length_waves})` : ''} · schools out ${liveDispatches.length}`);
   const lp = playLog[playLog.length - 1];
   lines.push(`Plays fired ${PLAYS.reduce((a, p) => a + playState[p.id].fired, 0)}${lp ? ` · last ${lp.play} ${Math.round(time - lp.t)}s ago` : ''}${effects.length ? ' · effect ' + effects.map(e => e.play).join(', ') : ''}`);
-  ctx.font = '700 12px "Baloo 2", system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.font = '700 12px "Zen Kaku Gothic New", system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   const w = Math.min(W - 24, Math.max(...lines.map(l => ctx.measureText(l).width)) + 20);
   ctx.fillStyle = 'rgba(3,18,26,.82)'; rr(x, y, w, lines.length * lh + 14, 10); ctx.fill();
   ctx.fillStyle = '#cfeee9'; lines.forEach((l, i) => ctx.fillText(l, x + 10, y + 8 + i * lh));
@@ -2323,6 +2564,7 @@ bind('#sSpeed', 'speed', String);
 bind('#sBoss', 'boss', Number);
 bind('#sFire', 'fire', Number);
 bind('#sVolume', 'volume', Number, applyVolume);
+bind('#sMusic', 'music', Boolean);
 bind('#sBounce', 'bounce', Boolean);
 bind('#sPanel', 'panel', Boolean);
 function renderSeatList() {
