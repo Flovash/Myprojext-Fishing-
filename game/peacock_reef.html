@@ -437,7 +437,7 @@ const V_AIR = 12.3, TAU_W = 0.28, SINK_V = 5;
 // wall rebound, round size and bubble density. Drawing and feel only.
 // air: muzzle speed (m/s); keep: share of speed kept going into the water; drag: seconds for the water to take ~63% of
 // its speed; sink: settling speed after it hits something; zeroG: no gravity and no drag (pure geometry check)
-const PHYS_DEF = {steepFrom: 60, steepCut: 0.85, air: 30, keep: 0.8, drag: 2, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: false};
+const PHYS_DEF = {steepFrom: 60, steepCut: 0.85, air: 30, keep: 0.8, drag: 2, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: false, walls: false};
 let PHC = null; const phys = () => PHC || (PHC = Object.assign({}, PHYS_DEF, settings.phys || {}));
 let bubs = []; // bubbles: world particles rising to the surface
 // PRACTICE TARGETS (test mode): five bullseyes hanging in the water at different depths and distances. A round that
@@ -504,7 +504,7 @@ function physPanel() {
       inp.addEventListener('keydown', e => e.stopPropagation());
       body.appendChild(r);
     }
-    for (const [k, label] of [['ortho', 'Straight-down camera (off = true perspective)'], ['guides', 'Show aim lines'], ['zeroG', 'Geometry test: no gravity, no drag']]) {
+    for (const [k, label] of [['walls', 'Tiled walls with depth numbers'], ['ortho', 'Straight-down camera (off = true perspective)'], ['guides', 'Show aim lines'], ['zeroG', 'Geometry test: no gravity, no drag']]) {
       const r = document.createElement('label'); r.style.cssText = 'display:block;margin:4px 0;cursor:pointer';
       r.innerHTML = `<input type="checkbox" ${P[k] ? 'checked' : ''}> ${label}`; const cb = r.querySelector('input');
       cb.addEventListener('change', () => { settings.phys = Object.assign({}, settings.phys, {[k]: cb.checked}); PHC = null; save(); if (typeof envCache !== 'undefined') envCache.key = ''; });
@@ -3265,6 +3265,14 @@ function envEnsure() {
 function drawEnvWalls() {
   if (!seats[0] || !envEnsure()) return;
   const dx = deepCam.x, dy = deepCam.y, {bx, by, walls} = envWallGeom();
+  if (!phys().walls) { // no tiled walls: just open water fading darker toward the sand, so only the bottom stands out
+    for (const w of walls) {
+      const [a1, a2, b2, b1] = w.pts, g = ctx.createLinearGradient((a1[0] + a2[0]) / 2, (a1[1] + a2[1]) / 2, (b1[0] + b2[0]) / 2, (b1[1] + b2[1]) / 2);
+      g.addColorStop(0, '#2c6a80'); g.addColorStop(1, '#0d2c3c'); ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(a1[0], a1[1]); ctx.lineTo(a2[0], a2[1]); ctx.lineTo(b2[0], b2[1]); ctx.lineTo(b1[0], b1[1]); ctx.closePath(); ctx.fill();
+    }
+    return;
+  }
   const sy = (by + dy) / by, sy2 = (by - dy) / by, sx = (bx + dx) / bx, sx2 = (bx - dx) / bx;
   const M = [[1, 0, dx / by, sy, 0, 0], [1, 0, -dx / by, sy2, dx * H / by, H * (1 - sy2)], [sx, dy / bx, 0, 1, 0, 0], [sx2, -dy / bx, 0, 1, W * (1 - sx2), dy * W / bx]];
   walls.forEach((w, i) => { const [x0, y0, bw, bh] = w.box; ctx.save(); ctx.transform(...M[i]); ctx.drawImage(envCache.walls[i], x0, y0, bw, bh); ctx.restore(); });
