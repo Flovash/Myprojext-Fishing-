@@ -2831,6 +2831,7 @@ function drawScene() {
   ctx.drawImage(bed, px(-m + cam.x), px(-m + cam.y), bgBed.width / DPR, bgBed.height / DPR);
   const bare = envTest(); // test mode: only the sea floor, the guns and the rounds
   deepCam = bare ? cam : {x: 0, y: 0};
+  if (bare) drawEnvWalls(); // walls behind everything in the water
   if (!bare) drawPondLight(cam);
   for (const f of fish) drawFishShadow(f, cam);
   if (!bare) ctx.drawImage(bg, 0, 0, W, H);
@@ -2860,6 +2861,7 @@ function drawScene() {
     ctx.globalAlpha = 1;
   }
   // rock dust and sparks where a shot glanced off a trench wall
+  if (bare) drawWaterSurface(); // the surface sheet at 0 m; splashes sit on it
   chips = chips.filter(c => time - c.t0 < (c.splash ? 1.4 : 0.45));
   for (const c of chips) {
     const k = (time - c.t0) / 0.45;
@@ -3053,12 +3055,38 @@ function envEnsure() {
   } finally { ctx = keep; deepCam = keepCam; }
   envCache.key = key; return true;
 }
-function drawEnvTest() {
-  const s = seats[0]; if (!s || !envEnsure()) return;
+// The pool walls run from the water's edge (the rim, 0 m, the screen's edge) down to the sand. They are drawn right
+// after the sand and BEFORE anything in the water: whatever is inside the pool is always in front of the walls, so
+// splashes, rounds and fish over the wall area stay visible.
+function drawEnvWalls() {
+  if (!seats[0] || !envEnsure()) return;
   const dx = deepCam.x, dy = deepCam.y, {bx, by, walls} = envWallGeom();
   const sy = (by + dy) / by, sy2 = (by - dy) / by, sx = (bx + dx) / bx, sx2 = (bx - dx) / bx;
   const M = [[1, 0, dx / by, sy, 0, 0], [1, 0, -dx / by, sy2, dx * H / by, H * (1 - sy2)], [sx, dy / bx, 0, 1, 0, 0], [sx2, -dy / bx, 0, 1, W * (1 - sx2), dy * W / bx]];
   walls.forEach((w, i) => { const [x0, y0, bw, bh] = w.box; ctx.save(); ctx.transform(...M[i]); ctx.drawImage(envCache.walls[i], x0, y0, bw, bh); ctx.restore(); });
+}
+// The water surface (0 m) is one sheet across the whole pool opening, rim to rim, over the walls as well as the
+// floor: a faint moving sheen you see everything through, and a bright waterline where it meets the walls.
+let surfTile = null;
+function drawWaterSurface() {
+  if (!surfTile) {
+    const T = 256; surfTile = document.createElement('canvas'); surfTile.width = surfTile.height = T; const g = surfTile.getContext('2d');
+    g.fillStyle = 'rgba(170,215,230,.07)'; g.fillRect(0, 0, T, T); g.lineCap = 'round'; // the sheet itself, baked in
+    for (let i = 0; i < 26; i++) {
+      const x0 = pondHash(i * 3.1) * T, y0 = pondHash(i * 5.7 + 1) * T, len = 30 + pondHash(i * 7.3) * 50, lite = i % 3 !== 0;
+      g.strokeStyle = lite ? 'rgba(235,250,255,.20)' : 'rgba(0,35,55,.12)'; g.lineWidth = lite ? 1.6 : 2.2;
+      for (const ox of [-T, 0, T]) for (const oy of [-T, 0, T]) { g.beginPath(); for (let t = 0; t <= 1.001; t += 0.1) { const x = x0 + ox + t * len, y = y0 + oy + Math.sin(t * PI * 2) * 3; t ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
+    }
+    surfTile.pat = ctx.createPattern(surfTile, 'repeat');
+  }
+  const p = surfTile.pat; ctx.save();
+  p.setTransform(new DOMMatrix([1.4 * S, 0, 0, 1.4 * S, time * 8 * S, time * 5 * S])); ctx.fillStyle = p; ctx.fillRect(0, 0, W, H); // one drifting layer (cheap)
+  ctx.strokeStyle = 'rgba(225,245,255,.55)'; ctx.lineWidth = 2 * S; ctx.strokeRect(S, S, W - 2 * S, H - 2 * S); // the waterline on the walls
+  ctx.restore();
+}
+function drawEnvTest() {
+  const s = seats[0]; if (!s || !envEnsure()) return;
+  const dx = deepCam.x, dy = deepCam.y;
   envLayer = 'live'; drawEnvTestBody(); // range rings and readout, on top of the walls
   // live: your newest round's height / depth, written next to it
   const nb = bullets.filter(q => q.seat === s && q.zm != null).pop();
