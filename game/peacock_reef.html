@@ -147,6 +147,9 @@ const pickW = (items, wf) => { let t = 0; for (const it of items) t += wf(it); l
 
 const COLORS = ['#ffc94a', '#1fc8b4', '#ff6f5b', '#a98bff', '#7ddc6a', '#ff8fc8', '#4fb3ff', '#ffa24a', '#e6f05a', '#f2f2f2'];
 const MAX_OFF = 1.35;
+// WORLD SIZE: the sea is a fixed number of metres wide whatever the screen (settings.phys.worldW, default 18.2 m);
+// its length is the screen's shape times that. PXM = screen pixels per metre, set on every resize.
+let PXM = 80; const worldW = () => (settings.phys && settings.phys.worldW) || 18.2;
 
 // ================= FISH (the toy box) =================
 // Gun rule: catch chance per hit = group payback / average multiplier for the current mood.
@@ -302,6 +305,7 @@ try {
     if (!(saved.rev >= 4)) { saved.envTest = true; saved.rev = 4; }
     if (!(saved.rev >= 5)) { saved.pool = 1; saved.rev = 5; } // open in the 20 m deep pool
     if (!(saved.rev >= 6)) { if (saved.phys) delete saved.phys.ortho; saved.rev = 6; }
+    if (!(saved.rev >= 8)) { if (saved.phys) delete saved.phys.line; saved.rev = 8; } // targets now have layouts (tmode)
     if (!(saved.rev >= 7)) { if (saved.phys) { delete saved.phys.steepCut; delete saved.phys.hdrag; delete saved.phys.drag; } saved.rev = 7; } // new water model: straight run, then sink // straight-down camera becomes the default
     settings = Object.assign(settings, saved);
   }
@@ -363,7 +367,7 @@ function resize() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  S = clamp(Math.min(W, H) / 820, 0.55, 1.4);
+  S = clamp(Math.min(W, H) / 820, 0.55, 1.4); PXM = W / worldW();
   layoutSeats();
   drawBackground();
   if (!bubbles.length) for (let i = 0; i < 40; i++) bubbles.push({x: rand(0, W), y: rand(0, H), r: rand(1, 4), v: rand(12, 40)});
@@ -400,7 +404,7 @@ const bulletAirDist = b => b.airD ?? Math.min(W, H) * 0.6 * (0.55 - 0.5 * b.dive
 // The flattest angle allowed is the one where a level-4 turret just reaches the far corner of the pool; the steepest
 // is almost straight down. (Real rounds skip off water below about 7 degrees; bowfishers shoot about 45 degrees down.)
 const ANG_MAX = 90; // straight down allowed
-const cornerM = s => { const p = pivot(s); return Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(([x, y]) => Math.hypot(x - p.x, y - p.y))) / (PX_M * S); };
+const cornerM = s => { const p = pivot(s); return Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(([x, y]) => Math.hypot(x - p.x, y - p.y))) / (PXM); };
 // distance from (x, y) along (ex, ey) to the pool's rim (the screen edge)
 const rimDist = (x, y, ex, ey) => Math.max(0, Math.min(ex > 1e-9 ? (W - x) / ex : ex < -1e-9 ? -x / ex : 1e9, ey > 1e-9 ? (H - y) / ey : ey < -1e-9 ? -y / ey : 1e9));
 // flattest the gun goes: the tallest turret then splashes in at the far corner
@@ -439,62 +443,108 @@ const V_AIR = 12.3, TAU_W = 0.28, SINK_V = 5;
 // wall rebound, round size and bubble density. Drawing and feel only.
 // air: muzzle speed (m/s); keep: share of speed kept going into the water; drag: seconds for the water to take ~63% of
 // its speed; sink: settling speed after it hits something; zeroG: no gravity and no drag (pure geometry check)
-const PHYS_DEF = {steepFrom: 60, steepCut: 0, air: 30, keep: 0.8, drag: 2, run: 3, mass: 0.05, resist: 1, grav: 9.8, buoy: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, line: true, dieTurn: true}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
+const PHYS_DEF = {steepFrom: 60, steepCut: 0, air: 30, keep: 0.8, drag: 2, run: 3, mass: 0.05, resist: 1, grav: 9.8, buoy: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, tmode: 'line', heat: 0, heatSeat: 0, worldW: 18.2, dieTurn: true}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
 let PHC = null; const phys = () => PHC || (PHC = Object.assign({}, PHYS_DEF, settings.phys || {}));
 let bubs = []; const BUB_LIFE = 1.4; // bubbles: world particles rising to the surface, gone within 1.4 s
-// PRACTICE TARGETS (test mode): five bullseyes hanging in the water at different depths and distances. A round that
-// passes through one stops in it (it sinks from there); the target pops and comes back somewhere else.
+// RANGE TEST (test mode): targets hanging in the water, each with its own XYZ spot and a 0.75 m ball to hit. Layouts:
+// line (dead ahead), fan (0, 15 ... 75 deg left and right), depth (one column, 2-19 m deep), diagonal (45 deg right),
+// grid (all over the sea, depths cycling) and random. A round that passes through one stops in it; it pops and comes
+// back (random ones somewhere new).
 let targets = [], tSeed = 1, tScore = {hits: 0, shots: 0, last: ''};
-function newTarget(i) {
-  const h = n => pondHash(tSeed * 17.3 + n * 3.1 + i * 11.7); tSeed++;
-  const band = [0.12, 0.3, 0.5, 0.7, 0.92][i % 5];
-  const ln = lineTest();
-  if (ln) return {i, wx: ln.x0 + ln.ux * ln.d[i] * PX_M * S, wy: ln.y0 + ln.uy * ln.d[i] * PX_M * S, z: Math.max(0.8, Math.min(SAND_D - 0.6, SAND_D * band)), r: 0.75, hitT: -9, depth: SAND_D, w: W, h: H, dist: ln.d[i], line: true};
-  return {i, wx: W * (0.12 + 0.76 * h(1)), wy: H * (0.1 + 0.62 * h(2)), z: Math.max(0.8, Math.min(SAND_D - 0.6, SAND_D * band)), r: 0.75, hitT: -9, depth: SAND_D, w: W, h: H};
+const LAYERS = [2, 5, 10, 15, 19], tMode = () => phys().tmode || 'line';
+function rayLen(p, a) { // metres from p to the edge of the view along direction a
+  const ux = Math.cos(a), uy = Math.sin(a);
+  return Math.min(ux > 1e-6 ? (W - p.x) / ux : ux < -1e-6 ? -p.x / ux : 1e9, uy > 1e-6 ? (H - p.y) / uy : uy < -1e-6 ? -p.y / uy : 1e9) / PXM;
 }
-// STRAIGHT LINE TEST: the five targets sit on one straight line running straight out from P1's turret (its centre
-// line, gun dead ahead), evenly spaced, shallow near to deep far. A ruler with metre marks lies along that line on the
-// surface. Aim dead ahead (the gun starts there) and every shot travels along the ruler: you can read exactly where
-// each round splashes and how far it gets at each depth. Hit targets come back in the same place.
-function lineTest() {
-  const s = seats[0]; if (!phys().line || !s) return null;
-  const p = pivot(s), ux = Math.cos(s.normal), uy = Math.sin(s.normal), PM = PX_M * S;
-  const L = Math.max(4, Math.min(ux ? (ux > 0 ? W - p.x : p.x) / Math.abs(ux) : 1e9, uy ? (uy > 0 ? H - p.y : p.y) / Math.abs(uy) : 1e9) / PM - 1);
-  return {x0: p.x, y0: p.y, ux, uy, L, d: [0.2, 0.36, 0.52, 0.68, 0.84].map(f => +(L * f).toFixed(1))};
+function randomTarget(i) {
+  const h = k => pondHash(tSeed * 13.1 + i * 7.3 + k * 2.9), D = SAND_D - 0.5; tSeed++;
+  const z = +(1 + (D - 1) * h(3)).toFixed(1);
+  return {wx: W * (0.06 + 0.88 * h(1)), wy: H * (0.08 + 0.8 * h(2)), z, lab: `${z} m deep`};
 }
+function targetSpecs() {
+  const s = seats[0]; if (!s) return [];
+  const p = pivot(s), n = s.normal, D = SAND_D - 0.5, deps = LAYERS.filter(d => d <= D).concat(SAND_D < 2.5 ? [Math.max(0.8, D)] : []), m = tMode(), out = [];
+  const at = (a, dist, z, lab, ly = 0) => ({wx: p.x + Math.cos(a) * dist * PXM, wy: p.y + Math.sin(a) * dist * PXM, z, lab, ly});
+  if (m === 'line' || m === 'diag') { const a = n + (m === 'diag' ? PI / 4 : 0), L = rayLen(p, a) - 0.8; deps.forEach((z, i) => { const d = +(L * (i + 1) / (deps.length + 1)).toFixed(1); out.push(at(a, d, z, `${d} m out · ${z} m deep`)); }); }
+  else if (m === 'depth') { const d = +Math.min(5, rayLen(p, n) * 0.5).toFixed(1); deps.forEach((z, i) => out.push(at(n, d, z, `${d} m out · ${z} m deep`, (i - (deps.length - 1) / 2) * 14 * S))); }
+  else if (m === 'fan') for (const deg of [-75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75]) { const a = n + deg * PI / 180, d = +Math.max(0.8, Math.min(6, rayLen(p, a) - 0.8)).toFixed(1), z = Math.min(5, D); out.push(at(a, d, z, `${deg > 0 ? deg + '° right' : deg < 0 ? -deg + '° left' : 'ahead'} · ${d} m · ${z} m deep`)); }
+  else if (m === 'grid') { const st = 4 * PXM; let i = 0; for (let y = st / 2; y < H; y += st) for (let x = st / 2; x < W; x += st) { const z = deps[i++ % deps.length]; out.push({wx: x, wy: y, z, lab: `${z} m deep`, ly: 0}); } }
+  else for (let i = 0; i < 8; i++) out.push(randomTarget(i));
+  return out;
+}
+function ensureTargets() {
+  const key = [tMode(), SAND_D, W, H, PXM, seats[0] && seats[0].normal].join('|');
+  if (targets.key !== key) { targets = targetSpecs().map((t, i) => Object.assign({i, r: 0.75, hitT: -9, ly: 0}, t)); targets.key = key; }
+}
+// the ruler along the line / depth column / diagonal: metre marks on the surface
 function drawLineRuler() {
-  const ln = lineTest(); if (!ln) return; const PM = PX_M * S, a = proj(ln.x0, ln.y0, 0), b = proj(ln.x0 + ln.ux * ln.L * PM, ln.y0 + ln.uy * ln.L * PM, 0);
-  ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.5 * S; ctx.setLineDash([8 * S, 6 * S]); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]);
-  ctx.fillStyle = '#fff'; ctx.font = `700 ${10 * S}px system-ui, sans-serif`; ctx.textBaseline = 'middle';
-  const nx = -ln.uy, ny = ln.ux; // across the line
-  for (let m = 1; m <= ln.L; m++) {
-    const q = proj(ln.x0 + ln.ux * m * PM, ln.y0 + ln.uy * m * PM, 0), big = m % 5 === 0, t = (big ? 9 : 5) * S;
-    ctx.beginPath(); ctx.moveTo(q[0] - nx * t, q[1] - ny * t); ctx.lineTo(q[0] + nx * t, q[1] + ny * t); ctx.stroke();
-    if (big) { ctx.textAlign = 'left'; ctx.fillText(m + ' m', q[0] + Math.abs(nx) * 12 * S + 4 * S, q[1] + ny * 0); }
-  }
+  const m = tMode(), s = seats[0]; if (!s || !['line', 'depth', 'diag'].includes(m)) return;
+  const p = pivot(s), a = s.normal + (m === 'diag' ? PI / 4 : 0), ux = Math.cos(a), uy = Math.sin(a), L = rayLen(p, a) - 0.5;
+  const A = proj(p.x, p.y, 0), B = proj(p.x + ux * L * PXM, p.y + uy * L * PXM, 0);
+  ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.5 * S; ctx.setLineDash([8 * S, 6 * S]); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = '#fff'; ctx.font = `700 ${10 * S}px system-ui, sans-serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  const nx = -uy, ny = ux;
+  for (let k = 1; k <= L; k++) { const q = proj(p.x + ux * k * PXM, p.y + uy * k * PXM, 0), big = k % 5 === 0, t = (big ? 9 : 5) * S; ctx.beginPath(); ctx.moveTo(q[0] - nx * t, q[1] - ny * t); ctx.lineTo(q[0] + nx * t, q[1] + ny * t); ctx.stroke(); if (big) ctx.fillText(k + ' m', q[0] + 12 * S, q[1]); }
   ctx.restore();
 }
-function ensureTargets() { const ln = !!lineTest(); if (targets.length !== 5 || targets[0].depth !== SAND_D || targets[0].w !== W || targets[0].h !== H || !!targets[0].line !== ln) { targets = []; for (let i = 0; i < 5; i++) targets.push(newTarget(i)); } }
 function targetHits(b, ox, oy, oz) { // the round's path this frame against each target (in metres, so fast rounds can't skip through)
-  if (b.st === 'sink') return; const PM = PX_M * S;
+  if (b.st === 'sink') return; const PM = PXM;
   for (const t of targets) {
     if (time - t.hitT < 0.6) continue;
     const ax = ox / PM, ay = oy / PM, bx = b.wx / PM, by = b.wy / PM, cx = t.wx / PM, cy = t.wy / PM, dx = bx - ax, dy = by - ay, dz = b.z - oz;
     const L2 = dx * dx + dy * dy + dz * dz, u = L2 > 0 ? clamp(((cx - ax) * dx + (cy - ay) * dy + (t.z - oz) * dz) / L2, 0, 1) : 0;
     const d = Math.hypot(ax + dx * u - cx, ay + dy * u - cy, oz + dz * u - t.z);
     if (d < t.r) {
-      t.hitT = time; tScore.hits++; tScore.last = `Hit · ${t.line ? t.dist + ' m out · ' : ''}${t.z.toFixed(1)} m deep · ${d < t.r * 0.33 ? 'bullseye!' : 'ring'}`;
+      t.hitT = time; tScore.hits++; tScore.last = `Hit · ${t.lab} · ${d < t.r * 0.33 ? 'bullseye!' : 'ring'}`;
       b.wx = t.wx + (b.wx - t.wx) * 0.3; b.wy = t.wy + (b.wy - t.wy) * 0.3; b.z = t.z; b.st = 'sink'; b.vxw *= 0.08; b.vyw *= 0.08; b.vz *= 0.3; // stops in the target
       const q = proj(t.wx, t.wy, t.z); if (chips.length < 60) chips.push({x: q[0], y: q[1], t0: time, c: b.seat.color});
       sfx(d < t.r * 0.33 ? 'catch' : 'hit'); return;
     }
   }
 }
+// COVERAGE HEATMAP: where one seat's shots can reach at one depth, from the real shot simulation. The physics only
+// depends on the shot's own direction, so one sweep of gun angles (dead ahead) gives the distances at which shots
+// cross that depth; turning the gun only rotates them (within +/- 77 deg). Green: reachable (a target there can be
+// hit), yellow: at the edge of reach (within one target radius of a limit), red: out of reach.
+const heatCache = {key: ''};
+function shotCoverage(s, d) {
+  const P = phys(), key = [seats.indexOf(s), d, JSON.stringify(P), W, H, PXM, SAND_D, turretLevel(s), s.bet].join('|');
+  if (heatCache.key === key) return heatCache;
+  const rs = []; let deepest = 0;
+  for (let a = angMin(s); a <= 90.001; a += 0.5) {
+    const pp = simShot(s, 0, a).path; deepest = Math.max(deepest, pp[pp.length - 1][1]);
+    for (let i = 1; i < pp.length; i++) if (pp[i - 1][1] < d && pp[i][1] >= d) { const f = (d - pp[i - 1][1]) / (pp[i][1] - pp[i - 1][1]); rs.push(pp[i - 1][0] + (pp[i][0] - pp[i - 1][0]) * f); break; }
+  }
+  rs.sort((x, y) => x - y); const iv = []; for (const r of rs) { const l = iv[iv.length - 1]; if (l && r - l[1] < 0.6) l[1] = r; else iv.push([r, r]); }
+  const sl = simShot(s, 0.8, 45), sr = simShot(s, -0.8, 45), sym = Math.abs(sl.land - sr.land) + Math.abs(sl.path.length - sr.path.length);
+  const cv2 = heatCache.cv || document.createElement('canvas'); cv2.width = Math.ceil(W); cv2.height = Math.ceil(H); const g = cv2.getContext('2d'), p = pivot(s), cell = Math.max(0.5 * PXM, 6);
+  let ok = 0, tot = 0;
+  for (let y = cell / 2; y < H; y += cell) for (let x = cell / 2; x < W; x += cell) {
+    const r = Math.hypot(x - p.x, y - p.y) / PXM, yaw = Math.abs(((Math.atan2(y - p.y, x - p.x) - s.normal + PI * 3) % TAU) - PI); let st = 0;
+    if (yaw <= MAX_OFF + 0.01) for (const [lo, hi] of iv) if (r >= lo - 0.75 && r <= hi + 0.75) { st = (r < lo + 0.75 || r > hi - 0.75 || yaw > MAX_OFF - 0.05) ? Math.max(st, 1) : 2; if (st === 2) break; }
+    tot++; if (st) ok++;
+    g.fillStyle = st === 2 ? 'rgba(40,200,90,.32)' : st === 1 ? 'rgba(245,205,40,.38)' : 'rgba(225,50,40,.24)'; g.fillRect(x - cell / 2, y - cell / 2, cell + 0.5, cell + 0.5);
+  }
+  Object.assign(heatCache, {key, iv, sym, cv: cv2, pct: Math.round(ok / tot * 100), seat: seats.indexOf(s), d, near: rs[0], far: rs[rs.length - 1], deepest});
+  return heatCache;
+}
+function drawCoverage() {
+  const d = phys().heat; if (!d) return;
+  const s = seats[phys().heatSeat || 0] || seats[0]; if (!s) return;
+  ctx.save(); ctx.font = `800 ${12 * S}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const msg = t => { ctx.fillStyle = 'rgba(14,24,38,.85)'; const w = ctx.measureText(t).width + 16 * S; ctx.fillRect(W / 2 - w / 2, 80 * S, w, 18 * S); ctx.fillStyle = '#fff'; ctx.fillText(t, W / 2, 89 * S); };
+  if (d > SAND_D) { msg(`Coverage: the sea is only ${SAND_D} m deep here`); ctx.restore(); return; }
+  const c = shotCoverage(s, d), q0 = proj(0, 0, d), q1 = proj(W, H, d);
+  ctx.drawImage(c.cv, q0[0], q0[1], q1[0] - q0[0], q1[1] - q0[1]);
+  const p = pivot(s), pq = proj(p.x, p.y, 0); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * S; ell(pq[0], pq[1], 14 * S, 14 * S); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.fillText('P' + (c.seat + 1), pq[0], pq[1] + (s.side === 'top' ? 26 : -26) * S);
+  msg(`Coverage at ${d} m deep from P${c.seat + 1}: ${c.pct}% of the sea reachable${c.iv.length ? ` (${c.near.toFixed(1)}-${c.far.toFixed(1)} m out)` : ' (shots never get this deep)'} · green reach · yellow limit · red out of reach · left/right check: ${c.sym < 1e-6 ? 'identical' : 'differs by ' + c.sym.toFixed(3)}`);
+  ctx.restore();
+}
 function drawTargets() {
-  drawLineRuler(); ensureTargets(); const PM = PX_M * S;
+  drawCoverage(); drawLineRuler(); ensureTargets(); const PM = PXM;
   for (const t of targets.slice().sort((p2, q2) => q2.z - p2.z)) { // deepest first: nearer ones cover them
     const age = time - t.hitT;
-    if (age >= 0.6 && age < 99 && t.hitT > 0) { Object.assign(t, newTarget(t.i)); continue; } // back somewhere new
+    if (age >= 0.6 && age < 99 && t.hitT > 0) { if (tMode() === 'random') Object.assign(t, randomTarget(t.i)); t.hitT = -9; continue; } // back (random: somewhere new)
     const q = proj(t.wx, t.wy, t.z), R = t.r * PM * q[2], f = waterFog(t.z), pop = age < 0.6 ? age / 0.6 : 0;
     { // its shadow on the sand (the same light as the rounds): a depth cue
       const hgt = clamp((SAND_D - t.z) / (SAND_D + TLV_H[3]), 0, 1), kf = FLOOR_K[0], fp = proj(t.wx, t.wy, SAND_D), so = hgt * 70 * S;
@@ -504,9 +554,8 @@ function drawTargets() {
     const mix = (c) => `rgb(${c.map((v, i) => Math.round(v + ([22, 72, 96][i] - v) * f * 0.75)).join(',')})`;
     const rr2 = R * (1 + pop * 0.8);
     [[1, [230, 60, 50]], [0.72, [245, 245, 240]], [0.45, [230, 60, 50]], [0.2, [255, 214, 80]]].forEach(([fr, c]) => { ctx.fillStyle = mix(c); ell(q[0], q[1], rr2 * fr, rr2 * fr); ctx.fill(); });
-    ctx.globalAlpha = 1 - pop; ctx.fillStyle = '#fff'; ctx.font = `800 ${11 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    if (t.line) { ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(`${t.dist} m out · ${t.z.toFixed(1)} m deep`, q[0] - rr2 - 6 * S, q[1]); } // beside it: the next target can't cover it
-    else ctx.fillText(`${t.z.toFixed(1)} m`, q[0], q[1] + rr2 + 3 * S);
+    ctx.globalAlpha = 1 - pop; ctx.fillStyle = '#fff'; ctx.font = `800 ${10.5 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    { const tw = ctx.measureText(t.lab).width, left = q[0] - rr2 - 6 * S - tw > 4 * S; ctx.textAlign = left ? 'right' : 'left'; ctx.fillText(t.lab, left ? q[0] - rr2 - 6 * S : q[0] + rr2 + 6 * S, q[1] + (t.ly || 0)); } // beside it (the side with room): the next target can't cover it
     ctx.restore();
   }
 }
@@ -514,7 +563,7 @@ function physPanel() {
   let el = document.getElementById('physPanel');
   if (!el) {
     el = document.createElement('div'); el.id = 'physPanel';
-    el.style.cssText = 'position:fixed;right:64px;bottom:14px;z-index:30;background:rgba(10,18,30,.88);color:#dfe8f2;font:600 12px system-ui,sans-serif;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:6px 10px;max-width:260px';
+    el.style.cssText = 'position:fixed;right:64px;bottom:14px;z-index:30;background:rgba(10,18,30,.88);color:#dfe8f2;font:600 12px system-ui,sans-serif;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:6px 10px;max-width:270px;max-height:86vh;overflow-y:auto';
     const rows = [['depth', 'Pool depth (m)', 3, 40, 1], ['cam', 'Camera height (m)', 10, 90, 1], ['steepFrom', 'Steep punch starts at (°)', 30, 89, 1], ['steepCut', 'Steep punch strength', 0, 1, 0.01], ['air', 'Projectile power: muzzle speed (m/s)', 8, 60, 1], ['mass', 'Projectile mass (kg)', 0.01, 0.5, 0.01], ['keep', 'Entry: speed kept into water', 0.2, 1, 0.01], ['resist', 'Water resistance (x)', 0.2, 5, 0.05], ['grav', 'Gravity (m/s²)', 0, 20, 0.1], ['buoy', 'Buoyancy (share of weight held up)', 0, 0.95, 0.01], ['run', 'Straight run in water before it curves (m)', 0, 10, 0.1], ['rebound', 'Wall rebound', 0, 0.6, 0.01], ['size', 'Round size', 0.6, 2, 0.05], ['bubbles', 'Bubbles', 0, 3, 0.1]];
     el.innerHTML = '<button id="physTog" style="background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:2px 0">Physics ▸</button><div id="physBody" style="display:none;margin-top:4px"></div>';
     document.body.appendChild(el);
@@ -531,7 +580,7 @@ function physPanel() {
       inp.addEventListener('keydown', e => e.stopPropagation());
       body.appendChild(r);
     }
-    for (const [k, label] of [['walls', 'Tiled walls with depth numbers'], ['ortho', 'Straight-down camera (off = true perspective)'], ['guides', 'Show aim lines'], ['dieTurn', 'Round dies at the turn (end of straight run)'], ['line', 'Straight line test (targets on one line)'], ['zeroG', 'Geometry test: no gravity, no drag']]) {
+    for (const [k, label] of [['walls', 'Tiled walls with depth numbers'], ['ortho', 'Straight-down camera (off = true perspective)'], ['guides', 'Show aim lines'], ['dieTurn', 'Round dies at the turn (end of straight run)'], ['zeroG', 'Geometry test: no gravity, no drag']]) {
       const r = document.createElement('label'); r.style.cssText = 'display:block;margin:4px 0;cursor:pointer';
       r.innerHTML = `<input type="checkbox" ${P[k] ? 'checked' : ''}> ${label}`; const cb = r.querySelector('input');
       cb.addEventListener('change', () => { settings.phys = Object.assign({}, settings.phys, {[k]: cb.checked}); PHC = null; save(); if (typeof envCache !== 'undefined') envCache.key = ''; });
@@ -542,8 +591,20 @@ function physPanel() {
         bt.addEventListener('click', () => { settings.phys = Object.assign({}, settings.phys, {['depth' + poolIdx]: d}); PHC = null; save(); setPool(poolIdx); drawBackground(); envCache.key = ''; el.remove(); physPanel(); document.getElementById('physBody').style.display = 'block'; });
         r.appendChild(bt); }
       body.appendChild(r); }
+    { // RANGE TEST: target layouts, the coverage heatmap, which seat, the world size
+      const setP = o => { settings.phys = Object.assign({}, settings.phys, o); PHC = null; save(); };
+      const btnRow = (label, items, cur, set) => { const r = document.createElement('div'); r.style.cssText = 'margin:5px 0'; r.textContent = label + ' ';
+        for (const [v, t] of items) { const bt = document.createElement('button'); bt.textContent = t; bt.style.cssText = `margin:1px;font:inherit;cursor:pointer;${v === cur ? 'background:#ffd34d;color:#111' : ''}`;
+          bt.addEventListener('click', () => { set(v); el.remove(); physPanel(); document.getElementById('physBody').style.display = 'block'; document.getElementById('physTog').textContent = 'Physics ▾'; }); r.appendChild(bt); }
+        body.appendChild(r); };
+      const hd = document.createElement('div'); hd.style.cssText = 'margin:8px 0 2px;border-top:1px solid rgba(255,255,255,.2);padding-top:6px;color:#ffd34d'; hd.textContent = `Range test · sea ${worldW()} × ${(H / PXM).toFixed(1)} × ${SAND_D} m`; body.appendChild(hd);
+      btnRow('Targets:', [['line', 'Line'], ['fan', 'Fan'], ['depth', 'Depth'], ['diag', 'Diagonal'], ['grid', 'Grid'], ['random', 'Random']], P.tmode || 'line', v => setP({tmode: v}));
+      btnRow('Coverage:', [[0, 'Off'], [2, '2 m'], [5, '5'], [10, '10'], [15, '15'], [19, '19']], P.heat || 0, v => setP({heat: v}));
+      btnRow('From seat:', seats.map((q, i) => [i, 'P' + (i + 1)]), P.heatSeat || 0, v => setP({heatSeat: v}));
+      btnRow('Sea width:', [[18.2, '18'], [32, '32'], [48, '48'], [64, '64 m']], P.worldW || 18.2, v => { setP({worldW: v}); resize(); envCache.key = ''; });
+    }
     const rs = document.createElement('button'); rs.textContent = 'Reset'; rs.style.cssText = 'margin-top:4px;font:inherit;cursor:pointer';
-    rs.addEventListener('click', () => { delete settings.phys; PHC = null; save(); setPool(poolIdx); drawBackground(); envCache.key = ''; el.remove(); physPanel(); }); body.appendChild(rs);
+    rs.addEventListener('click', () => { delete settings.phys; PHC = null; save(); resize(); setPool(poolIdx); drawBackground(); envCache.key = ''; el.remove(); physPanel(); }); body.appendChild(rs);
     el.querySelector('#physTog').addEventListener('click', () => { const open = body.style.display === 'none'; body.style.display = open ? 'block' : 'none'; el.querySelector('#physTog').textContent = open ? 'Physics ▾' : 'Physics ▸'; });
   }
   const show = envTest() ? '' : 'none'; if (el.style.display !== show) el.style.display = show;
@@ -555,7 +616,7 @@ function physPanel() {
 //  sink:  after hitting a wall (or the floor): almost all speed gone, it settles at the sinking speed, nose turning down
 const G_AIR = 9.8, G_WATER = 8.3, PHYS_DT = 1 / 120; // one fixed step for live rounds and the preview // gravity; in water less, the water holds it up a little
 function physStep(b, dt, P) {
-  const PM = PX_M * S, g = P.zeroG ? 0 : 1, ev = {};
+  const PM = PXM, g = P.zeroG ? 0 : 1, ev = {};
   const pz = b.z;
   const cD = 0.05 / 3 * P.resist, kD = cD / Math.max(0.005, P.mass), gW = P.grav * (1 - P.buoy); // drag F = cD v^2 (kg/m); per unit mass kD; weight in water = g (1 - buoyancy)
   if (b.st === 'air') b.vz += P.grav * g * dt;
@@ -609,7 +670,7 @@ function makeRound(s, off, angDeg, pw = 1) {
 }
 // the aim preview: the SAME physics run ahead in fixed steps
 function simShot(s, off, angDeg, pw = 1) {
-  const P = phys(), r = makeRound(s, off, angDeg, pw), PM = PX_M * S, path = [[Math.hypot(r.wx - r.Pw[0], r.wy - r.Pw[1]) / PM, r.z]]; let Ew = null, wall = false, out = false, dead = false;
+  const P = phys(), r = makeRound(s, off, angDeg, pw), PM = PXM, path = [[Math.hypot(r.wx - r.Pw[0], r.wy - r.Pw[1]) / PM, r.z]]; let Ew = null, wall = false, out = false, dead = false;
   for (let i = 0; i < 2400; i++) {
     const ev = physStep(r, PHYS_DT, P); if (ev.entered && !Ew) Ew = [r.wx, r.wy]; if (ev.wall) wall = true; if (ev.dead) { dead = true; path.push([Math.hypot(r.wx - r.Pw[0], r.wy - r.Pw[1]) / PM, r.z]); break; }
     if (i % 4 === 3 || ev.floor || ev.out || ev.wall) path.push([Math.hypot(r.wx - r.Pw[0], r.wy - r.Pw[1]) / PM, r.z]);
@@ -1110,8 +1171,8 @@ addEventListener('keydown', e => {
     if (seats[0]) seats[0].msg = {text: phys().ortho ? 'Camera: straight down (no walls; left/right mirror exactly)' : 'Camera: perspective (walls and sand floor)', t: 0}; return;
   }
   if (running && e.code === 'KeyL' && !e.repeat && envTest()) { // test mode: L turns the straight line test on/off
-    settings.phys = Object.assign({}, settings.phys, {line: !phys().line}); PHC = null; save(); { const pp = document.getElementById('physPanel'); if (pp) pp.remove(); }
-    if (seats[0]) seats[0].msg = {text: phys().line ? 'Straight line test: targets on one line dead ahead' : 'Targets scattered', t: 0}; return;
+    const MODES = ['line', 'fan', 'depth', 'diag', 'grid', 'random'], nm = MODES[(MODES.indexOf(tMode()) + 1) % MODES.length]; settings.phys = Object.assign({}, settings.phys, {tmode: nm}); PHC = null; save(); { const pp = document.getElementById('physPanel'); if (pp) pp.remove(); }
+    if (seats[0]) seats[0].msg = {text: 'Targets: ' + {line: 'straight line ahead', fan: 'fan, 75° left to 75° right', depth: 'depth column 2-19 m', diag: 'diagonal 45° right', grid: 'grid over the whole sea', random: 'random'}[nm], t: 0}; return;
   }
   if (running && e.code === 'KeyV' && !e.repeat && envTest()) { // test mode: switch between the 5 m pond and 20 m deep water
     setPool(1 - poolIdx); settings.pool = poolIdx; save(); drawBackground(); envCache.key = ''; { const pp = document.getElementById('physPanel'); if (pp) pp.remove(); } // the panel shows this pool's sizes
@@ -2378,7 +2439,7 @@ function update(dt) {
         b.life = 0; continue;
       }
       if (ev.out) { const q = proj(b.wx, b.wy, 0); if (chips.length < 60) chips.push({x: q[0], y: q[1], t0: time, c: b.seat.color}); b.life = 0; continue; } // over the rim and gone
-      const entered = !!ev.entered, nx = b.wx, ny = b.wy, nz = b.z, PM = PX_M * S;
+      const entered = !!ev.entered, nx = b.wx, ny = b.wy, nz = b.z, PM = PXM;
       if (entered) { b.wet = true; b.wetT = time; }
       if (ev.wall) { const q = proj(ev.wall[0], ev.wall[1], Math.max(0, ev.wall[2])); if (chips.length < 60) chips.push({x: q[0], y: q[1], t0: time, c: b.seat.color}); }
       if (nz > 0) { // bubbles: let go every so often as it moves through the water
@@ -3195,7 +3256,7 @@ function drawScene() {
     if (b.wx == null) continue;
     // THE ROUND: a short solid brass slug with a rounded nose and a lit band in its player's colour. Its real size never
     // changes: both ends are 3D points sent through the camera, so it foreshortens as it tips and shrinks with depth.
-    const PH = phys(), PM = PX_M * S, z = b.z, k = b.vs ?? projK(z), Lp = (15 + b.lvl * 2) * S * PH.size, Rp = (3.4 + b.lvl * 0.45) * S * PH.size;
+    const PH = phys(), PM = PXM, z = b.z, k = b.vs ?? projK(z), Lp = (15 + b.lvl * 2) * S * PH.size, Rp = (3.4 + b.lvl * 0.45) * S * PH.size;
     const fog = z > 0 ? waterFog(z) : 0, mx = (c, f2) => `rgb(${c.map((v, i) => Math.round(v + (WATER_RGB[i] - v) * f2)).join(',')})`, fm = fog * 0.8;
     { // its shadow on the sand far below: through 20 m of water it only shows once the round is close to the sand
       const hgt = clamp((SAND_D - z) / (SAND_D + TLV_H[3]), 0, 1), so = hgt * 70 * S, sz = 1 + hgt * 1.6, kf = FLOOR_K[0], fp = proj(b.wx, b.wy, SAND_D);
@@ -3393,7 +3454,7 @@ function drawEnvTestBody() {
   // ONE GUN (P1) and a measuring box: the sand walls are covered by rulers in metres measured from the gun,
   // and metre rings round the gun, so you can read exactly where a shot goes in and where it lands
   const s = seats[0]; if (!s) return;
-  const M = PX_M * S, p = pivot(s), kf = FLOOR_K[0], bx = W * (1 - kf) / 2, by = H * (1 - kf) / 2;
+  const M = PXM, p = pivot(s), kf = FLOOR_K[0], bx = W * (1 - kf) / 2, by = H * (1 - kf) / 2;
   ctx.save(); ctx.textBaseline = 'middle';
   // cover the walls with four ruler bands
   // POOL WALLS, as real walls going down. In true perspective from above, deeper rows of tiles bunch together
@@ -3539,7 +3600,7 @@ function drawEnvTestBody() {
     ctx.fillStyle = '#8a95a3'; ctx.fillRect(X(0) - 2 * S, Y(-TLV_H[tl]), 4 * S, Y(0) - Y(-TLV_H[tl]));
     const aim = s.normal + s.off, pv = pivot(s);
     for (const t of targets) { // targets near your aim line show bright
-      const dd = Math.hypot(t.wx - pv.x, t.wy - pv.y) / (PX_M * S), da = Math.abs(((Math.atan2(t.wy - pv.y, t.wx - pv.x) - aim + PI * 3) % TAU) - PI);
+      const dd = Math.hypot(t.wx - pv.x, t.wy - pv.y) / (PXM), da = Math.abs(((Math.atan2(t.wy - pv.y, t.wx - pv.x) - aim + PI * 3) % TAU) - PI);
       ctx.fillStyle = da < 0.12 ? '#ff5a4a' : 'rgba(255,90,74,.22)'; ell(X(dd), Y(t.z), 4 * S, 4 * S); ctx.fill();
     }
     ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, bw, ch); ctx.clip();
@@ -3553,7 +3614,7 @@ function drawEnvTestBody() {
     ctx.font = `700 ${9 * S}px system-ui, sans-serif`; ctx.textBaseline = 'bottom'; ctx.textAlign = 'center';
     for (const [q, col, nm] of [[pcx.lo, 'rgba(150,200,255,.9)', 'low'], [pcx.hi, 'rgba(255,150,220,.95)', 'high']]) { const e = q.path[q.path.length - 1]; ctx.fillStyle = col; ctx.fillText(nm, X(e[0]), Y(e[1]) - 1 * S); }
     ctx.restore();
-    ctx.fillStyle = '#ffe08a'; for (const b of bullets) if (b.seat === s && b.wx != null) { const dd = Math.hypot(b.wx - pv.x, b.wy - pv.y) / (PX_M * S); ell(X(dd), Y(b.z), 2 * S, 2 * S); ctx.fill(); }
+    ctx.fillStyle = '#ffe08a'; for (const b of bullets) if (b.seat === s && b.wx != null) { const dd = Math.hypot(b.wx - pv.x, b.wy - pv.y) / (PXM); ell(X(dd), Y(b.z), 2 * S, 2 * S); ctx.fill(); }
     ctx.fillStyle = '#dfe8f2'; ctx.font = `700 ${10 * S}px system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     ctx.fillText(`side view · ${SAND_D} m deep · ${maxD.toFixed(0)} m across · - - - firing line`, x0 + 6 * S, y0 + 3 * S);
     { // live readout: the newest round of this gun, and the water's numbers
@@ -3574,7 +3635,7 @@ function drawEnvTestBody() {
   if (phys().guides) lines.forEach((ln, j) => { ctx.strokeStyle = j ? s.color : 'rgba(255,255,255,.8)'; ctx.beginPath(); ln.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); });
   ctx.setLineDash([]);
   ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(14,24,38,.85)'; ctx.fillRect(W / 2 - 330 * S, 36 * S, 660 * S, 20 * S); ctx.fillStyle = '#fff';
-  ctx.fillText(`${SAND_D} m ${poolIdx ? 'deep' : 'pond'} · turret ${TLV_NAME[tl]} (${TLV_H[tl]} m up) · gun ${Math.round(av)}° down · ${sg.out ? 'flies out over the far side' : `splash at ${sg.water.toFixed(1)} m · then ${sg.under.toFixed(1)} m under water · ${sg.dead ? `dies at ${sg.land.toFixed(1)} m out, ${sg.deadZ.toFixed(1)} m deep` : `lands at ${sg.land.toFixed(1)} m`}`}  ·  Space fire · arrows aim (← → turn, ↑ further, ↓ steeper) · Z turret · V pool · B camera · L line test`, W / 2, 46 * S);
+  ctx.fillText(`${SAND_D} m ${poolIdx ? 'deep' : 'pond'} · turret ${TLV_NAME[tl]} (${TLV_H[tl]} m up) · gun ${Math.round(av)}° down · ${sg.out ? 'flies out over the far side' : `splash at ${sg.water.toFixed(1)} m · then ${sg.under.toFixed(1)} m under water · ${sg.dead ? `dies at ${sg.land.toFixed(1)} m out, ${sg.deadZ.toFixed(1)} m deep` : `lands at ${sg.land.toFixed(1)} m`}`}  ·  Space fire · arrows aim (← → turn, ↑ further, ↓ steeper) · Z turret · V pool · B camera · L targets`, W / 2, 46 * S);
   { const t = `Targets: ${tScore.hits} hits from ${tScore.shots} shots${tScore.shots ? ` (${Math.round(tScore.hits / tScore.shots * 100)}%)` : ''}${tScore.last ? '  ·  ' + tScore.last : ''}`; ctx.fillStyle = 'rgba(14,24,38,.85)'; ctx.fillRect(W / 2 - 200 * S, 60 * S, 400 * S, 20 * S); ctx.fillStyle = '#ffd86a'; ctx.fillText(t, W / 2, 70 * S); }
   }
   ctx.restore();
