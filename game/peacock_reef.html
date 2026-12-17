@@ -439,7 +439,7 @@ const V_AIR = 12.3, TAU_W = 0.28, SINK_V = 5;
 // wall rebound, round size and bubble density. Drawing and feel only.
 // air: muzzle speed (m/s); keep: share of speed kept going into the water; drag: seconds for the water to take ~63% of
 // its speed; sink: settling speed after it hits something; zeroG: no gravity and no drag (pure geometry check)
-const PHYS_DEF = {steepFrom: 60, steepCut: 0, air: 30, keep: 0.8, drag: 2, run: 3, mass: 0.05, resist: 1, grav: 9.8, buoy: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, line: true}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
+const PHYS_DEF = {steepFrom: 60, steepCut: 0, air: 30, keep: 0.8, drag: 2, run: 3, mass: 0.05, resist: 1, grav: 9.8, buoy: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, line: true, dieTurn: true}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
 let PHC = null; const phys = () => PHC || (PHC = Object.assign({}, PHYS_DEF, settings.phys || {}));
 let bubs = []; const BUB_LIFE = 1.4; // bubbles: world particles rising to the surface, gone within 1.4 s
 // PRACTICE TARGETS (test mode): five bullseyes hanging in the water at different depths and distances. A round that
@@ -531,7 +531,7 @@ function physPanel() {
       inp.addEventListener('keydown', e => e.stopPropagation());
       body.appendChild(r);
     }
-    for (const [k, label] of [['walls', 'Tiled walls with depth numbers'], ['ortho', 'Straight-down camera (off = true perspective)'], ['guides', 'Show aim lines'], ['line', 'Straight line test (targets on one line)'], ['zeroG', 'Geometry test: no gravity, no drag']]) {
+    for (const [k, label] of [['walls', 'Tiled walls with depth numbers'], ['ortho', 'Straight-down camera (off = true perspective)'], ['guides', 'Show aim lines'], ['dieTurn', 'Round dies at the turn (end of straight run)'], ['line', 'Straight line test (targets on one line)'], ['zeroG', 'Geometry test: no gravity, no drag']]) {
       const r = document.createElement('label'); r.style.cssText = 'display:block;margin:4px 0;cursor:pointer';
       r.innerHTML = `<input type="checkbox" ${P[k] ? 'checked' : ''}> ${label}`; const cb = r.querySelector('input');
       cb.addEventListener('change', () => { settings.phys = Object.assign({}, settings.phys, {[k]: cb.checked}); PHC = null; save(); if (typeof envCache !== 'undefined') envCache.key = ''; });
@@ -565,6 +565,7 @@ function physStep(b, dt, P) {
        water takes to cut its speed to about a third (e times less); terminal sinking speed = sqrt(G * pen). */
       const v = Math.hypot(b.vxw, b.vyw, b.vz); if (v > 0) { const f = 1 / (1 + v * dt * kD); b.vxw *= f; b.vyw *= f; b.vz *= f; } /* drag straight back along the path: slows it, never turns it */
       b.run = (b.run || 0) + v * dt; /* STRAIGHT RUN: for its first P.run metres in the water the round holds its line exactly (slowing, not dropping); after that its weight bends it down */
+      if (P.dieTurn && b.run >= P.run) ev.dead = true; /* dies at the turn: the end of its straight run */
       if (b.run > P.run) b.vz += gW * Math.min(1, (b.run - P.run) / 0.8) * dt; /* eased in over 0.8 m: a smooth bend, no kink */ } }
   else if (b.z < 0) b.vz += P.grav * g * dt; // knocked off a wall above the water: drops
   else if (!P.zeroG) { const e = Math.exp(-dt / 0.35); b.vxw *= e; b.vyw *= e; b.vz = b.vz * e + Math.sqrt(gW / kD) * (1 - e); } // settled (in a target / off a wall): sinks at its terminal speed
@@ -608,14 +609,14 @@ function makeRound(s, off, angDeg, pw = 1) {
 }
 // the aim preview: the SAME physics run ahead in fixed steps
 function simShot(s, off, angDeg, pw = 1) {
-  const P = phys(), r = makeRound(s, off, angDeg, pw), PM = PX_M * S, path = [[Math.hypot(r.wx - r.Pw[0], r.wy - r.Pw[1]) / PM, r.z]]; let Ew = null, wall = false, out = false;
+  const P = phys(), r = makeRound(s, off, angDeg, pw), PM = PX_M * S, path = [[Math.hypot(r.wx - r.Pw[0], r.wy - r.Pw[1]) / PM, r.z]]; let Ew = null, wall = false, out = false, dead = false;
   for (let i = 0; i < 2400; i++) {
-    const ev = physStep(r, PHYS_DT, P); if (ev.entered && !Ew) Ew = [r.wx, r.wy]; if (ev.wall) wall = true;
+    const ev = physStep(r, PHYS_DT, P); if (ev.entered && !Ew) Ew = [r.wx, r.wy]; if (ev.wall) wall = true; if (ev.dead) { dead = true; path.push([Math.hypot(r.wx - r.Pw[0], r.wy - r.Pw[1]) / PM, r.z]); break; }
     if (i % 4 === 3 || ev.floor || ev.out || ev.wall) path.push([Math.hypot(r.wx - r.Pw[0], r.wy - r.Pw[1]) / PM, r.z]);
     if (ev.out) { out = true; break; } if (ev.floor || (P.zeroG && r.st === 'sink' && i > 2 && !r.vxw && !r.vz)) break;
   }
   const Fw = [r.wx, r.wy]; Ew = Ew || Fw;
-  return {Ew, Fw, Fs: proj(Fw[0], Fw[1], r.z), wall, out, path, under: Math.hypot(Fw[0] - Ew[0], Fw[1] - Ew[1]) / PM, water: Math.hypot(Ew[0] - r.Pw[0], Ew[1] - r.Pw[1]) / PM, land: Math.hypot(Fw[0] - r.Pw[0], Fw[1] - r.Pw[1]) / PM};
+  return {Ew, Fw, Fs: proj(Fw[0], Fw[1], r.z), wall, out, dead, deadZ: r.z, path, under: Math.hypot(Fw[0] - Ew[0], Fw[1] - Ew[1]) / PM, water: Math.hypot(Ew[0] - r.Pw[0], Ew[1] - r.Pw[1]) / PM, land: Math.hypot(Fw[0] - r.Pw[0], Fw[1] - r.Pw[1]) / PM};
 }
 const shotGeom = s => simShot(s, s.off, s.angVis ?? gunAng(s));
 // a round that stops (end of range, or reaching the cliffs at the edge) sinks onto the sand where it is: thud, puff, dent
@@ -2369,9 +2370,13 @@ function update(dt) {
         b.acc -= PHYS_DT; const sx0 = b.wx, sy0 = b.wy, sz0 = b.z, e1 = physStep(b, PHYS_DT, PH);
         if (envTest()) targetHits(b, sx0, sy0, sz0);
         for (const kk in e1) if (!ev[kk]) ev[kk] = e1[kk];
-        if (e1.out || e1.floor) break;
+        if (e1.out || e1.floor || e1.dead) break;
       }
       if (b.x < -80 * S || b.x > W + 80 * S || b.y < -80 * S || b.y > H + 80 * S) { b.life = 0; continue; } // swam off the edge of the view: gone
+      if (ev.dead) { // reached the turn: the round dies there in a puff of bubbles
+        for (let i = 0; i < 10 && bubs.length < 600; i++) { const h1 = pondHash(b.age * 71 + i * 2.3 + b.sx), h2 = pondHash(b.age * 37 + i * 4.9 + b.sy); bubs.push({wx: b.wx + (h1 - 0.5) * 12 * S, wy: b.wy + (h2 - 0.5) * 12 * S, z: b.z, r: (1 + 2 * h1) * S, t0: time, ph: h2 * 6.3}); }
+        b.life = 0; continue;
+      }
       if (ev.out) { const q = proj(b.wx, b.wy, 0); if (chips.length < 60) chips.push({x: q[0], y: q[1], t0: time, c: b.seat.color}); b.life = 0; continue; } // over the rim and gone
       const entered = !!ev.entered, nx = b.wx, ny = b.wy, nz = b.z, PM = PX_M * S;
       if (entered) { b.wet = true; b.wetT = time; }
@@ -3569,7 +3574,7 @@ function drawEnvTestBody() {
   if (phys().guides) lines.forEach((ln, j) => { ctx.strokeStyle = j ? s.color : 'rgba(255,255,255,.8)'; ctx.beginPath(); ln.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); });
   ctx.setLineDash([]);
   ctx.font = `800 ${13 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(14,24,38,.85)'; ctx.fillRect(W / 2 - 330 * S, 36 * S, 660 * S, 20 * S); ctx.fillStyle = '#fff';
-  ctx.fillText(`${SAND_D} m ${poolIdx ? 'deep' : 'pond'} · turret ${TLV_NAME[tl]} (${TLV_H[tl]} m up) · gun ${Math.round(av)}° down · ${sg.out ? 'flies out over the far side' : `splash at ${sg.water.toFixed(1)} m · then ${sg.under.toFixed(1)} m under water · lands at ${sg.land.toFixed(1)} m`}  ·  Space fire · arrows aim (← → turn, ↑ further, ↓ steeper) · Z turret · V pool · B camera · L line test`, W / 2, 46 * S);
+  ctx.fillText(`${SAND_D} m ${poolIdx ? 'deep' : 'pond'} · turret ${TLV_NAME[tl]} (${TLV_H[tl]} m up) · gun ${Math.round(av)}° down · ${sg.out ? 'flies out over the far side' : `splash at ${sg.water.toFixed(1)} m · then ${sg.under.toFixed(1)} m under water · ${sg.dead ? `dies at ${sg.land.toFixed(1)} m out, ${sg.deadZ.toFixed(1)} m deep` : `lands at ${sg.land.toFixed(1)} m`}`}  ·  Space fire · arrows aim (← → turn, ↑ further, ↓ steeper) · Z turret · V pool · B camera · L line test`, W / 2, 46 * S);
   { const t = `Targets: ${tScore.hits} hits from ${tScore.shots} shots${tScore.shots ? ` (${Math.round(tScore.hits / tScore.shots * 100)}%)` : ''}${tScore.last ? '  ·  ' + tScore.last : ''}`; ctx.fillStyle = 'rgba(14,24,38,.85)'; ctx.fillRect(W / 2 - 200 * S, 60 * S, 400 * S, 20 * S); ctx.fillStyle = '#ffd86a'; ctx.fillText(t, W / 2, 70 * S); }
   }
   ctx.restore();
