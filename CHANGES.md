@@ -2,6 +2,7 @@
 
 Newest first. One dated line per change, and say who made it (Claude Code, chat Claude, or you).
 
+- 2026-12-17 (Claude Code, owner's request): The 'snake' was the bubble trails: every round left a line of bubbles that lasted up to 12 s, so turning while firing drew long curving lines. Bubbles now last 1.4 s and fade, are let go every 0.9 m instead of 0.3 m, and wobble less; the splash burst stays. The rounds themselves were already straight.
 - 2026-12-17 (Claude Code, owner's request): Walls removed from the physics too (open water): rounds no longer stop and sink at the screen edge, they carry on and are dropped once they leave the view; the preview follows them out. Ticking Tiled walls brings back the pool with its walls in both the drawing and the physics.
 - 2026-12-17 (Claude Code, owner's request): With walls off there is no box at all: the sand floor fills the whole view like open water (perspective camera kept for the rounds; the rim still stops rounds, unseen). Tiled walls in the Physics panel bring the pool box back.
 - 2026-12-17 (Claude Code, owner's request): Walls hidden by default: the area between the rim and the sand is open water fading darker toward the floor, so only the sand bottom stands out (perspective camera, same physics; walls still stop rounds). 'Tiled walls with depth numbers' in the Physics panel brings them back.

@@ -439,7 +439,7 @@ const V_AIR = 12.3, TAU_W = 0.28, SINK_V = 5;
 // its speed; sink: settling speed after it hits something; zeroG: no gravity and no drag (pure geometry check)
 const PHYS_DEF = {steepFrom: 60, steepCut: 0.85, air: 30, keep: 0.8, drag: 2, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: false, walls: false};
 let PHC = null; const phys = () => PHC || (PHC = Object.assign({}, PHYS_DEF, settings.phys || {}));
-let bubs = []; // bubbles: world particles rising to the surface
+let bubs = []; const BUB_LIFE = 1.4; // bubbles: world particles rising to the surface, gone within 1.4 s
 // PRACTICE TARGETS (test mode): five bullseyes hanging in the water at different depths and distances. A round that
 // passes through one stops in it (it sinks from there); the target pops and comes back somewhere else.
 let targets = [], tSeed = 1, tScore = {hits: 0, shots: 0, last: ''};
@@ -2342,8 +2342,8 @@ function update(dt) {
         b.bAcc += Math.hypot((nx - ox) / PM, (ny - oy) / PM, nz - oz) * PH.bubbles;
         const burst = entered ? Math.round(8 * PH.bubbles) : 0;
         for (let i = 0; i < burst && bubs.length < 600; i++) { const h1 = pondHash(b.age * 97 + i * 3.7 + b.sx), h2 = pondHash(b.age * 53 + i * 5.1 + b.sy); bubs.push({wx: nx + (h1 - 0.5) * 14 * S, wy: ny + (h2 - 0.5) * 14 * S, z: 0.1 + h1 * 0.5, r: (1 + 2 * h2) * S, ph: h1 * 9, t0: time}); }
-        while (b.bAcc > 0.3 && bubs.length < 600) { b.bAcc -= 0.3; const h1 = pondHash(b.age * 131 + b.bAcc + b.sx); bubs.push({wx: nx + (h1 - 0.5) * 4 * S, wy: ny + (pondHash(h1 * 77) - 0.5) * 4 * S, z: nz, r: (0.8 + 1.4 * h1) * S, ph: h1 * 9, t0: time}); }
-        if (b.bAcc > 0.3) b.bAcc = 0;
+        while (b.bAcc > 0.9 && bubs.length < 600) { b.bAcc -= 0.9; const h1 = pondHash(b.age * 131 + b.bAcc + b.sx); bubs.push({wx: nx + (h1 - 0.5) * 4 * S, wy: ny + (pondHash(h1 * 77) - 0.5) * 4 * S, z: nz, r: (0.8 + 1.4 * h1) * S, ph: h1 * 9, t0: time}); }
+        if (b.bAcc > 0.9) b.bAcc = 0;
       }
       const q = proj(nx, ny, nz), mvx = q[0] - b.x, mvy = q[1] - b.y;
       if (mvx * mvx + mvy * mvy > 1e-4) { b.vx = mvx / Math.max(dt, 1e-3); b.vy = mvy / Math.max(dt, 1e-3); }
@@ -2380,8 +2380,8 @@ function update(dt) {
     }
   }
   bullets = bullets.filter(b => b.life > 0);
-  for (const q of bubs) { q.z -= (0.6 + q.r / S * 0.25) * dt; q.wx += Math.sin(time * 4 + q.ph) * 6 * S * dt; } // rising, wobbling
-  bubs = bubs.filter(q => q.z > 0 && time - q.t0 < 12);
+  for (const q of bubs) { q.z -= (0.6 + q.r / S * 0.25) * dt; q.wx += Math.sin(time * 4 + q.ph) * 2 * S * dt; } // rising, a little wobble
+  bubs = bubs.filter(q => q.z > 0 && time - q.t0 < BUB_LIFE); // short-lived: no lingering trails
   for (const n of nets) n.t += dt; nets = nets.filter(n => n.t < (n.boom ? 0.7 : 0.4));
   for (const z of zaps) z.t += dt; zaps = zaps.filter(z => z.t < 0.5);
   for (const k of inks) k.t += dt; inks = inks.filter(k => k.t < 1.6);
@@ -3146,7 +3146,7 @@ function drawScene() {
   // bubbles the rounds left behind: they stay where they were made and rise toward us, growing and fading
   // bubbles: little spheres of air rising through the water toward the surface, seen through the same camera
   ctx.lineWidth = 0.9 * S;
-  for (const q of bubs) { const p2 = proj(q.wx, q.wy, q.z), r = q.r * p2[2], f = waterFog(q.z); ctx.strokeStyle = `rgba(215,242,255,${0.65 * (1 - f * 0.75)})`; ell(p2[0], p2[1], r, r); ctx.stroke(); if (r > 1.2 * S) { ctx.fillStyle = `rgba(255,255,255,${0.5 * (1 - f)})`; ell(p2[0] - r * 0.35, p2[1] - r * 0.35, r * 0.3, r * 0.3); ctx.fill(); } }
+  for (const q of bubs) { const p2 = proj(q.wx, q.wy, q.z), r = q.r * p2[2], f = waterFog(q.z), life = 1 - (time - q.t0) / BUB_LIFE; ctx.strokeStyle = `rgba(215,242,255,${0.65 * (1 - f * 0.75) * life})`; ell(p2[0], p2[1], r, r); ctx.stroke(); if (r > 1.2 * S) { ctx.fillStyle = `rgba(255,255,255,${0.5 * (1 - f)})`; ell(p2[0] - r * 0.35, p2[1] - r * 0.35, r * 0.3, r * 0.3); ctx.fill(); } }
   const WATER_RGB = [22, 72, 96];
   for (const b of bullets) {
     if (b.wx == null) continue;
