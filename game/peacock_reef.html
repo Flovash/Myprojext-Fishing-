@@ -273,7 +273,8 @@ let seats = [], fish = [], bullets = [], nets = [], coins = [], pops = [], bubbl
 let banner = null, sceneTag = null, spawnTimer = 0;
 const keys = new Set();
 const pointer = {x: 0, y: 0, down: false, active: false, dirty: false};
-let bg = document.createElement('canvas');
+let bg = document.createElement('canvas');     // surface layer: banks, lily pads (fixed, same place as the fish)
+let bgBed = document.createElement('canvas');  // the pond bed far below (drawn with parallax so it reads as deep)
 
 // Table-wide state (same for every seat)
 const gunMood = {tiny: 'stable', small: 'stable', medium: 'stable', big: 'stable', boss: 'stable'};
@@ -330,7 +331,9 @@ const pondHash = n => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; r
 let lilyPads = [];
 function drawBackground() {
   bg.width = cv.width; bg.height = cv.height;
-  const b = bg.getContext('2d');
+  // the bed is drawn first into a scratch canvas, then blurred and hazed into bgBed so it looks far below the surface
+  const bedRaw = document.createElement('canvas'); bedRaw.width = cv.width; bedRaw.height = cv.height;
+  let b = bedRaw.getContext('2d');
   b.setTransform(DPR, 0, 0, DPR, 0, 0);
   const R = pondRng(20261216), rr = (lo, hi) => lo + R() * (hi - lo);
   // the old reef background used 2,512 Math.random calls; use the same number so lab seeds replay the same nights
@@ -377,6 +380,16 @@ function drawBackground() {
       b.stroke();
     }
   }
+  // finish the bed: soften it (depth of field) and lay the water column over it (deeper = greener, darker)
+  bgBed.width = cv.width; bgBed.height = cv.height;
+  const bd = bgBed.getContext('2d');
+  bd.filter = `blur(${Math.max(1, 1.6 * S * DPR).toFixed(1)}px)`; bd.drawImage(bedRaw, 0, 0); bd.filter = 'none';
+  bd.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const wc = bd.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.65);
+  wc.addColorStop(0, 'rgba(6,40,38,.42)'); wc.addColorStop(0.6, 'rgba(10,52,44,.28)'); wc.addColorStop(1, 'rgba(20,70,50,.12)');
+  bd.fillStyle = wc; bd.fillRect(0, 0, W, H);
+  // everything from here on sits at the surface
+  b = bg.getContext('2d'); b.setTransform(DPR, 0, 0, DPR, 0, 0); b.clearRect(0, 0, W, H);
   // banks: mossy earth with a wobbly shoreline, stones along the water's edge, reeds and grass
   for (let side = 0; side < 2; side++) {
     const dir = side ? -1 : 1, ex = side ? W : 0, edge = y => ex + dir * (bank + Math.sin(y * 0.013 + side * 3) * 10 * S + Math.sin(y * 0.041 + side) * 5 * S);
@@ -2045,7 +2058,9 @@ function drawBobber(bb) {
   }
 }
 // ---- pond look, moving parts. Drawing only, and no Math.random here (the lab calls drawScene during seeded runs). ----
-function drawPondLight() {
+function drawPondLight(cam) {
+  // sun patches and caustics play on the bed, so they move with it
+  ctx.save(); ctx.translate(cam.x, cam.y);
   ctx.globalCompositeOperation = 'lighter';
   // sun patches drifting slowly over the bed
   for (let i = 0; i < 5; i++) {
@@ -2068,15 +2083,47 @@ function drawPondLight() {
     }
   }
   ctx.globalCompositeOperation = 'source-over';
+  ctx.restore();
 }
-function drawFishShadow(f) {
-  // a soft shadow on the pond bed, offset as if the sun is high to the upper left
+// slow drift of the "camera" high above the pond; only the bed and the shadows on it move with it, never the fish
+function pondCam() {
+  return {x: (Math.sin(time * 0.11) * 14 + Math.sin(time * 0.037 + 1) * 9) * S, y: (Math.cos(time * 0.09) * 10 + Math.sin(time * 0.053) * 6) * S};
+}
+function drawFishShadow(f, cam) {
+  // shadow on the pond bed far below. Each fish swims at its own depth (from its phase, so it never changes):
+  // fish near the surface throw a wide, faint, far-off shadow; fish near the bed a tight, dark, close one.
   const L = f.len, Hh = f.h, k = f.dead ? Math.max(0, 1 - f.dieT / 0.7) : 1;
   if (k <= 0) return;
-  const dx = (6 + L * 0.08) * S, dy = (9 + L * 0.12) * S;
-  ctx.save(); ctx.translate(f.x + dx, f.y + dy); ctx.rotate(f.heading);
-  ctx.fillStyle = `rgba(4,22,16,${0.24 * k})`; ell(0, 0, L * 0.46, Hh * 0.42); ctx.fill();
+  const hgt = 0.35 + 0.65 * pondHash(Math.floor(f.phase * 1000) + 17); // 0.35 near the bed .. 1 at the surface
+  const off = (14 + L * 0.16) * S * hgt;
+  const x = f.x + off * 0.62 + cam.x, y = f.y + off + cam.y;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(f.heading);
+  const spread = 1 + hgt * 0.35, al = (0.34 - hgt * 0.16) * k;
+  ctx.fillStyle = `rgba(2,18,14,${al * 0.5})`; ell(0, 0, L * 0.5 * spread * 1.15, Hh * 0.46 * spread * 1.3); ctx.fill();
+  ctx.fillStyle = `rgba(2,18,14,${al})`; ell(0, 0, L * 0.44 * spread, Hh * 0.38 * spread); ctx.fill();
   ctx.restore();
+}
+// seen from high up: cloud shadows sliding over the whole pond, and the sun's glare on the water
+function drawSky(cam) {
+  const span = W + 900 * S;
+  for (let i = 0; i < 3; i++) {
+    const v = (16 + 8 * pondHash(i + 40)) * S;
+    let cx = (pondHash(i + 30) * span + time * v) % span - 450 * S;
+    const cy = H * (0.15 + 0.7 * pondHash(i + 50)) + Math.sin(time * 0.02 + i) * 40 * S - cx * 0.18;
+    for (let j = 0; j < 5; j++) {
+      const ox = (pondHash(i * 10 + j) - 0.5) * 320 * S, oy = (pondHash(i * 10 + j + 5) - 0.5) * 160 * S, r = (110 + 120 * pondHash(i * 10 + j + 9)) * S;
+      const g = ctx.createRadialGradient(cx + ox, cy + oy, 0, cx + ox, cy + oy, r);
+      g.addColorStop(0, 'rgba(4,20,24,.13)'); g.addColorStop(0.6, 'rgba(4,20,24,.07)'); g.addColorStop(1, 'rgba(4,20,24,0)');
+      ctx.fillStyle = g; ctx.fillRect(cx + ox - r, cy + oy - r, r * 2, r * 2);
+    }
+  }
+  // sun glare: a soft bright patch that slides opposite to the camera drift
+  ctx.globalCompositeOperation = 'lighter';
+  const gx = W * 0.68 - cam.x * 3, gy = H * 0.3 - cam.y * 3, gr = Math.min(W, H) * 0.32;
+  const sg = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
+  sg.addColorStop(0, 'rgba(255,250,225,.09)'); sg.addColorStop(0.4, 'rgba(255,250,225,.035)'); sg.addColorStop(1, 'rgba(255,250,225,0)');
+  ctx.fillStyle = sg; ctx.fillRect(gx - gr, gy - gr, gr * 2, gr * 2);
+  ctx.globalCompositeOperation = 'source-over';
 }
 function drawLeaf(x, y, L, a, col) {
   ctx.save(); ctx.translate(x + 4 * S, y + 6 * S); ctx.rotate(a);
@@ -2132,15 +2179,19 @@ function drawPondSurface() {
   }
 }
 function drawScene() {
+  // the pond bed lies deep below: drawn a little larger and shifted against the slow camera drift (parallax)
+  const cam = pondCam(), m = 36 * S;
+  ctx.drawImage(bgBed, -m + cam.x, -m + cam.y, W + 2 * m, H + 2 * m);
+  drawPondLight(cam);
+  for (const f of fish) drawFishShadow(f, cam);
   ctx.drawImage(bg, 0, 0, W, H);
-  drawPondLight();
   if (season.def.tint) { ctx.fillStyle = season.def.tint; ctx.fillRect(0, 0, W, H); }
   if (director.scene && director.scene.dark) { const k = clamp(Math.min(director.sceneT, director.sceneDur - director.sceneT) / 3, 0, 1); ctx.fillStyle = `rgba(0,8,20,${0.45 * k})`; ctx.fillRect(0, 0, W, H); }
-  for (const f of fish) drawFishShadow(f);
   for (const bb of bobbers) drawBobber(bb);
   for (const k of inks) { const q = k.t / 1.6; ctx.fillStyle = `rgba(20,12,30,${0.55 * (1 - q)})`; ell(k.x, k.y, k.r * (0.6 + q), k.r * (0.6 + q) * 0.8); ctx.fill(); ell(k.x + k.r * 0.4, k.y - k.r * 0.2, k.r * (0.3 + q * 0.6), k.r * (0.3 + q * 0.6)); ctx.fill(); }
   for (const f of fish) drawFish(f);
   drawPondSurface();
+  drawSky(cam);
   for (const z of zaps) {
     ctx.strokeStyle = '#fff176'; ctx.globalAlpha = 1 - z.t / 0.5; ctx.lineWidth = 3 * S; ctx.beginPath();
     z.pts.forEach((p, i) => { const jx = rand(-8, 8) * S, jy = rand(-8, 8) * S; i ? ctx.lineTo(p.x + jx, p.y + jy) : ctx.moveTo(p.x, p.y); }); ctx.stroke(); ctx.globalAlpha = 1;
@@ -2153,8 +2204,12 @@ function drawScene() {
     ctx.globalAlpha = 1;
   }
   for (const b of bullets) {
-    const a = Math.atan2(b.vy, b.vx), len = (14 + b.lvl * 2) * S, wd = (5 + b.lvl * 0.8) * S;
-    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(a); ctx.shadowColor = b.seat.color; ctx.shadowBlur = 10 * S;
+    // shots dive from the guns down to the water: big and high at first (shadow far off), then low at the surface
+    const alt = clamp(1 - (4 - b.life) / 0.55, 0, 1), sc = 1 + alt * 0.7;
+    const a = Math.atan2(b.vy, b.vx), len = (14 + b.lvl * 2) * S * sc, wd = (5 + b.lvl * 0.8) * S * sc;
+    const so = (4 + alt * 34) * S;
+    ctx.save(); ctx.translate(b.x + so * 0.62, b.y + so); ctx.rotate(a); ctx.fillStyle = `rgba(2,18,14,${0.3 - alt * 0.12})`; rr(-len / 2, -wd / 2, len, wd, wd / 2); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(a); ctx.shadowColor = b.seat.color; ctx.shadowBlur = 10 * S * sc;
     ctx.fillStyle = b.seat.color; rr(-len / 2, -wd / 2, len, wd, wd / 2); ctx.fill();
     ctx.shadowBlur = 0; ctx.fillStyle = '#fff'; rr(-len / 4, -wd / 5, len / 2, wd / 2.5, wd / 5); ctx.fill(); ctx.restore();
   }
