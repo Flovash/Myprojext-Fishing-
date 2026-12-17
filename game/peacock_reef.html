@@ -436,7 +436,7 @@ const barrelLen = (s, lvl) => { const th = gunPitch(s), L = gunBL(lvl); return L
 // rim); z in metres, minus above the water, plus below it. The camera hangs CAM_H metres above the centre of the pool
 // and never moves. Every round, splash, landing and shadow goes through proj(); the walls and floor are drawn with the
 // same numbers (floor = FLOOR_K). Under water depth looks shallower by the water's 1.33.
-const projK = z => z < 0 ? CAM_H / (CAM_H + z) : CAM_H / (CAM_H + z / 1.33);
+const projK = z => z < 0 ? CAM_H / Math.max(CAM_H * 0.3, CAM_H + z) : CAM_H / (CAM_H + z / 1.33);
 // Two cameras to compare (Physics panel): STRAIGHT DOWN (orthographic: a point is drawn right above where it is, at any
 // depth, so every seat aims the same and left/right are mirror images; depth shows by size, fog, shadow and bubbles)
 // or TRUE PERSPECTIVE from one camera over the pool's centre (deep things slide toward the centre; the walls show).
@@ -451,8 +451,8 @@ const V_AIR = 12.3, TAU_W = 0.28, SINK_V = 5;
 // air: muzzle speed (m/s); keep: share of speed kept going into the water; drag: seconds for the water to take ~63% of
 // its speed; sink: settling speed after it hits something; zeroG: no gravity and no drag (pure geometry check)
 // built-in presets (Physics panel): an empty one = all defaults
-const PRESETS = {'ChatGPT engine (default)': {}, 'ChatGPT 40 m sea': {worldW: 40}, 'Steep dive (owner, 17 Dec)': {wmodel: 'mom', bend: 2, bendLen: 1.5, dieTurn: true, dcam: 0, shrink: 0.72, scatter: 0.0033, cur: 0}, 'Still water, no drift': {cur: 0, scatter: 0}};
-const PHYS_DEF = {steepFrom: 60, steepCut: 0, air: 30, keep: 0.8, drag: 2, run: 0.78, runHi: 0.88, run95: 0.12, runFull: 0.03, mass: 0.05, resist: 0.2, grav: 9.8, buoy: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, scatter: 0.003, tol: 0.75, accTarget: 70, /* ChatGPT engine, drift calibrated 2026-12-17: 69.0% (1200 shots) / 70.1% (800) of rounds land within 0.75 m of the aim line; on the way down 100% at 5 m, 99% at 10, 89% at 15, 70% at the sand */ bend: 1, bendLen: 1.5, wmodel: 'lin', ke: 0.55, kLin: 0.8, gwLin: 4, cur: 0.15, dcam: 24, hits3d: false, rtype: 'bullet', netMode: 'dial', netR: 0.9, netH: 0.6, predCov: 78, atten: 1, minR: 2.4, outline: true, shrink: 0.72, angUp: 8, runCap: 30, tmode: 'line', heat: 0, heatSeat: 0, worldW: 18.2, dieTurn: false}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
+const PRESETS = {'ChatGPT engine (default)': {}, 'ChatGPT 40 m sea': {worldW: 40}, 'Steep dive (owner, 17 Dec)': {wmodel: 'mom', bend: 2, bendLen: 1.5, dieTurn: true, dcam: 0, shrink: 0.72, scatter: 0.0033, cur: 0}, 'Still water, no drift': {cur: 0, scatter: 0}, 'Original look (before 17 Dec visuals)': {dsort: false, haze: false, marks: false, tfish: false, sceneP: false, bubRise: false, pstyle: 'A'}, 'Clean feel test (no numbers)': {clean: true}};
+const PHYS_DEF = {steepFrom: 60, steepCut: 0, air: 30, keep: 0.8, drag: 2, run: 0.78, runHi: 0.88, run95: 0.12, runFull: 0.03, mass: 0.05, resist: 0.2, grav: 9.8, buoy: 0.15, sink: 5, rebound: 0.15, size: 1, bubbles: 1, zeroG: false, guides: true, ortho: true, walls: false, scatter: 0.003, tol: 0.75, accTarget: 70, /* ChatGPT engine, drift calibrated 2026-12-17: 69.0% (1200 shots) / 70.1% (800) of rounds land within 0.75 m of the aim line; on the way down 100% at 5 m, 99% at 10, 89% at 15, 70% at the sand */ bend: 1, bendLen: 1.5, wmodel: 'lin', ke: 0.55, kLin: 0.8, gwLin: 4, cur: 0.15, dcam: 24, hits3d: false, rtype: 'bullet', netMode: 'dial', netR: 0.9, netH: 0.6, predCov: 78, atten: 1, minR: 2.4, outline: true, shrink: 0.72, angUp: 8, runCap: 30, tmode: 'line', heat: 0, heatSeat: 0, worldW: 18.2, dieTurn: false, /* VISUALS (ChatGPT review 17 Dec, test mode; drawing only, never the physics or odds) */ dsort: true, haze: true, marks: true, tfish: true, sceneP: true, bubRise: true, pstyle: 'B', clean: false, towerHi: 5}; // ortho (straight down) by default: a straight shot stays straight from every seat; depth shows by size, shadow and fog
 let PHC = null; const phys = () => PHC || (PHC = Object.assign({}, PHYS_DEF, settings.phys || {}));
 /* DEPTH SHRINK (drawing only): things in the water are drawn smaller the deeper they are, down to (1 - shrink) at the
    sand. Rounds, their shadows, bubbles and targets all use it, so they agree. */
@@ -471,12 +471,20 @@ function updateMotes(dt) {
 function drawMotes() { 
   if (!motes || !((phys().cur ?? 0) > 0)) return; ctx.save();
   ctx.lineCap = 'round';
-  for (const m of motes) { /* a soft speck with a short tail behind it, pointing the way the water flows */
+  for (const m of motes) drawMote(m);
+  ctx.restore();
+}
+function drawMote(m) { /* a soft speck with a short tail behind it, pointing the way the water flows */
+    ctx.lineCap = 'round';
     const q = proj(m.x * PXM, m.y * PXM, m.z), k = dScale(m.z), a = 0.7 * (1 - 0.5 * m.z / SAND_D), U = curU(time, m.z), tl = 9 * S * k / 0.15, r = Math.max(1.4, m.r * 2.2 * S * k);
     ctx.strokeStyle = `rgba(10,40,55,${(a * 0.55).toFixed(3)})`; ctx.lineWidth = r * 1.2; ctx.beginPath(); ctx.moveTo(q[0] - U[0] * tl, q[1] - U[1] * tl); ctx.lineTo(q[0], q[1]); ctx.stroke();
     ctx.fillStyle = `rgba(250,255,255,${(a * 1.25).toFixed(3)})`; ctx.strokeStyle = `rgba(10,40,55,${(a * 0.6).toFixed(3)})`; ctx.lineWidth = 0.8 * S; ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, TAU); ctx.fill(); ctx.stroke();
-  }
-  ctx.restore();
+}
+// some bubbles (about 3 in 10, fixed by their seed) break away from the trail and rise all the way to the surface
+const bubKeep = q => q.ph % 3 < 0.9;
+function drawBub(q) {
+  const ag = time - q.t0, long = phys().bubRise && bubKeep(q), p2 = proj(q.wx, q.wy, q.z), r = q.r * dScale(q.z) * (long ? 1 + Math.min(0.6, ag * 0.05) : 1), f = waterFog(q.z), life = long ? Math.min(1, 0.75 + 0.25 * Math.max(0, 1 - ag / BUB_LIFE)) : 1 - ag / BUB_LIFE;
+  ctx.lineWidth = 0.9 * S; ctx.strokeStyle = `rgba(215,242,255,${0.65 * (1 - f * 0.75) * life})`; ell(p2[0], p2[1], r, r); ctx.stroke(); if (r > 1.2 * S) { ctx.fillStyle = `rgba(255,255,255,${0.5 * (1 - f) * life})`; ell(p2[0] - r * 0.35, p2[1] - r * 0.35, r * 0.3, r * 0.3); ctx.fill(); }
 }
 function curU(t, z, P = phys()) { const c = P.cur ?? 0.15; if (!(c > 0)) return [0, 0]; const a = 1.3 * Math.sin(t / 23) + 0.7 * Math.sin(t / 9.7 + 1), m = c * (0.55 + 0.45 * Math.sin(t / 13 + 2)) * (1 - 0.5 * clamp(z / SAND_D, 0, 1)); return [Math.cos(a) * m, Math.sin(a) * m]; }
 let bubs = []; const BUB_LIFE = 1.4; // bubbles: world particles rising to the surface, gone within 1.4 s
@@ -656,22 +664,29 @@ function drawCoverage() {
   msg(`Coverage at ${d} m deep from P${c.seat + 1}: ${c.pct}% of the sea reachable${c.iv.length ? ` (${c.near.toFixed(1)}-${c.far.toFixed(1)} m out)` : ' (shots never get this deep)'} · green reach · yellow limit · red out of reach · left/right check: ${c.sym < 1e-6 ? 'identical' : 'differs by ' + c.sym.toFixed(3)}`);
   ctx.restore();
 }
-function drawTargets() {
-  drawCoverage(); drawLineRuler(); ensureTargets(); const PM = PXM;
+function drawTargets(listOnly) { // listOnly: hand back the targets for the depth pass to draw in depth order
+  if (!phys().clean) { drawCoverage(); drawLineRuler(); } ensureTargets(); const out = [];
   for (const t of targets.slice().sort((p2, q2) => q2.z - p2.z)) { // deepest first: nearer ones cover them
     const age = time - t.hitT;
     if (age >= 0.6 && age < 99 && t.hitT > 0) { if (tMode() === 'random') Object.assign(t, randomTarget(t.i)); t.hitT = -9; continue; } // back (random: somewhere new)
+    out.push(t);
+  }
+  if (listOnly) return out;
+  for (const t of out) drawTarget1(t);
+}
+function drawTarget1(t) {
+  { const PM = PXM, age = time - t.hitT;
     const q = proj(t.wx, t.wy, t.z), R = t.r * PM * dScale(t.z), f = waterFog(t.z), pop = age < 0.6 ? age / 0.6 : 0;
     { // its shadow on the sand (the same light as the rounds): a depth cue
-      const hgt = clamp((SAND_D - t.z) / (SAND_D + TLV_H[TLV_H.length - 1]), 0, 1), kf = dScale(SAND_D), fp = proj(t.wx, t.wy, SAND_D), so = hgt * 70 * S;
+      const hgt = clamp((SAND_D - t.z) / (SAND_D + 5), 0, 1), kf = dScale(SAND_D), fp = proj(t.wx, t.wy, SAND_D), so = hgt * 70 * S;
       ctx.fillStyle = `rgba(30,25,15,${0.3 * Math.pow(1 - hgt, 2)})`; ell(fp[0] + so * 0.7 * kf, fp[1] + so * kf, t.r * PM * kf * (1 + hgt), t.r * PM * kf * (1 + hgt)); ctx.fill();
     }
     ctx.save(); ctx.globalAlpha = (1 - f * 0.55) * (1 - pop);
     const mix = (c) => `rgb(${c.map((v, i) => Math.round(v + ([22, 72, 96][i] - v) * f * 0.75)).join(',')})`;
     const rr2 = R * (1 + pop * 0.8);
     [[1, [230, 60, 50]], [0.72, [245, 245, 240]], [0.45, [230, 60, 50]], [0.2, [255, 214, 80]]].forEach(([fr, c]) => { ctx.fillStyle = mix(c); ell(q[0], q[1], rr2 * fr, rr2 * fr); ctx.fill(); });
-    ctx.globalAlpha = 1 - pop; ctx.fillStyle = '#fff'; ctx.font = `800 ${10.5 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    { const tw = ctx.measureText(t.lab).width, left = q[0] - rr2 - 6 * S - tw > 4 * S; ctx.textAlign = left ? 'right' : 'left'; ctx.fillText(t.lab, left ? q[0] - rr2 - 6 * S : q[0] + rr2 + 6 * S, q[1] + (t.ly || 0)); } // beside it (the side with room): the next target can't cover it
+    if (!phys().clean) { ctx.globalAlpha = 1 - pop; ctx.fillStyle = '#fff'; ctx.font = `800 ${10.5 * S}px "Zen Kaku Gothic New", sans-serif`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    { const tw = ctx.measureText(t.lab).width, left = q[0] - rr2 - 6 * S - tw > 4 * S; ctx.textAlign = left ? 'right' : 'left'; ctx.fillText(t.lab, left ? q[0] - rr2 - 6 * S : q[0] + rr2 + 6 * S, q[1] + (t.ly || 0)); } } // beside it (the side with room): the next target can't cover it
     ctx.restore();
   }
 }
@@ -696,7 +711,7 @@ function physPanel() {
       inp.addEventListener('keydown', e => e.stopPropagation());
       body.appendChild(r);
     }
-    for (const [k, label] of [['walls', 'Tiled walls with depth numbers'], ['ortho', 'Straight-down camera (off = true perspective)'], ['guides', 'Show aim lines'], ['dieTurn', 'Round dies at the turn (end of straight run)'], ['outline', 'Outline rounds under water (stand out)'], ['hits3d', '3D fish hits: depth must match (changes hit rates: player lab first)'], ['zeroG', 'Geometry test: no gravity, no drag']]) {
+    for (const [k, label] of [['walls', 'Tiled walls with depth numbers'], ['ortho', 'Straight-down camera (off = true perspective)'], ['guides', 'Show aim lines'], ['dieTurn', 'Round dies at the turn (end of straight run)'], ['outline', 'Outline rounds under water (stand out)'], ['hits3d', '3D fish hits: depth must match (changes hit rates: player lab first)'], ['zeroG', 'Geometry test: no gravity, no drag'], ['clean', 'CLEAN VIEW: no numbers, rings, rulers or lines (` key)'], ['dsort', 'Depth order: nearer things cover deeper ones'], ['haze', 'Water sheets between layers (3/7/12/17 m)'], ['marks', 'Landmarks: kelp 4 m, coral 10 m, rock 15 m'], ['tfish', 'Display fish at 2/5/10/15 m (look only, not hittable)'], ['sceneP', 'Scenery in perspective (rounds stay straight-down)'], ['bubRise', 'Some bubbles rise all the way up']]) {
       const r = document.createElement('label'); r.style.cssText = 'display:block;margin:4px 0;cursor:pointer';
       r.innerHTML = `<input type="checkbox" ${P[k] ? 'checked' : ''}> ${label}`; const cb = r.querySelector('input');
       cb.addEventListener('change', () => { settings.phys = Object.assign({}, settings.phys, {[k]: cb.checked}); PHC = null; save(); if (typeof envCache !== 'undefined') envCache.key = ''; });
@@ -714,6 +729,8 @@ function physPanel() {
           bt.addEventListener('click', () => { set(v); el.remove(); physPanel(); document.getElementById('physBody').style.display = 'block'; document.getElementById('physTog').textContent = 'Physics ▾'; }); r.appendChild(bt); }
         body.appendChild(r); };
       const hd = document.createElement('div'); hd.style.cssText = 'margin:8px 0 2px;border-top:1px solid rgba(255,255,255,.2);padding-top:6px;color:#ffd34d'; hd.textContent = `Range test · sea ${worldW()} × ${(H / PXM).toFixed(1)} × ${SAND_D} m`; body.appendChild(hd);
+      btnRow('Round look:', [['A', 'A original'], ['B', 'B capsule + fins'], ['C', 'C long shaft']], P.pstyle || 'A', v => setP({pstyle: v}));
+      btnRow('High tower (Z):', [[5, '5 m'], [8, '8'], [20, '20'], [33, '33'], [41, '41 m']], P.towerHi || 5, v => setP({towerHi: v}));
       btnRow('Launches:', [['bullet', 'Bullet'], ['net', 'Net capsule']], P.rtype || 'bullet', v => setP({rtype: v}));
       btnRow('Net opens:', [['dial', 'Depth dial [ ]'], ['angle', 'By gun angle'], ['n', 'Only on N']], P.netMode || 'dial', v => setP({netMode: v}));
       for (const [k, label, lo, hi, st] of [['netR', 'Net radius (m)', 0.3, 3, 0.05], ['netH', 'Net thickness up/down (m)', 0.1, 2, 0.05], ['predCov', 'Net circle holds (% of openings)', 50, 100, 1], ['atten', 'Water absorbs light (x, 0 = off)', 0, 3, 0.05]]) {
@@ -1476,6 +1493,7 @@ addEventListener('keydown', e => {
   if (!running && e.code === 'Enter') { startGame(); return; }
   const dg = running && /^(?:Digit|Numpad)(\d)$/.exec(e.code);
   if (dg && !e.repeat) { addCredits(seats[dg[1] === '0' ? 9 : dg[1] - 1], settings.addAmount || 1000); return; }
+  if (running && envTest() && !e.repeat && (e.code === 'Backquote' || e.code === 'Backslash')) { const P = phys(), o = e.code === 'Backquote' ? {clean: !P.clean} : {pstyle: {A: 'B', B: 'C', C: 'A'}[P.pstyle || 'A']}; settings.phys = Object.assign({}, settings.phys, o); PHC = null; save(); { const pp = document.getElementById('physPanel'); if (pp) pp.remove(); } if (seats[0]) seats[0].msg = {text: e.code === 'Backquote' ? (o.clean ? 'Clean view' : 'Measuring view') : 'Round look ' + o.pstyle, t: 0}; return; }
   if (running && e.code === 'KeyB' && !e.repeat && envTest()) { // test mode: B switches the camera (walls and sand in perspective / straight down)
     settings.phys = Object.assign({}, settings.phys, {ortho: !phys().ortho}); PHC = null; save(); envCache.key = ''; { const pp = document.getElementById('physPanel'); if (pp) pp.remove(); }
     if (seats[0]) seats[0].msg = {text: phys().ortho ? 'Camera: straight down (no walls; left/right mirror exactly)' : 'Camera: perspective (walls and sand floor)', t: 0}; return;
@@ -2803,8 +2821,8 @@ function update(dt) {
     }
   }
   bullets = bullets.filter(b => b.life > 0);
-  { const U0 = curU(time, 2); for (const q of bubs) { q.z -= (0.6 + q.r / S * 0.25) * dt; q.wx += Math.sin(time * 4 + q.ph) * 2 * S * dt + U0[0] * PXM * dt; q.wy += U0[1] * PXM * dt; } updateMotes(dt); updateCapNets(dt); } // rising, a little wobble
-  bubs = bubs.filter(q => q.z > 0 && time - q.t0 < BUB_LIFE); // short-lived: no lingering trails
+  TLV_H[1] = phys().towerHi || 5; /* high tower height (test setting; 5 m = the game's own) */ { const U0 = curU(time, 2), rise = phys().bubRise; for (const q of bubs) { q.z -= (rise && bubKeep(q) ? 1.1 + q.r / S * 0.35 : 0.6 + q.r / S * 0.25) * dt; q.wx += Math.sin(time * 4 + q.ph) * 2 * S * dt + U0[0] * PXM * dt; q.wy += U0[1] * PXM * dt; } updateMotes(dt); updateCapNets(dt); } // rising, a little wobble
+  bubs = bubs.filter(q => q.z > 0 && (time - q.t0 < BUB_LIFE || (phys().bubRise && bubKeep(q) && time - q.t0 < 14))); // short-lived: no lingering trails
   for (const n of nets) n.t += dt; nets = nets.filter(n => n.t < (n.boom ? 0.7 : 0.4));
   for (const z of zaps) z.t += dt; zaps = zaps.filter(z => z.t < 0.5);
   for (const k of inks) k.t += dt; inks = inks.filter(k => k.t < 1.6);
@@ -3458,6 +3476,140 @@ function drawFishByDepth() {
   }
   drawFishLevel(levels[0], 1);
 }
+// THE ROUND, drawn alone so the depth pass can put it between things deeper and nearer; part: 'shadow', 'body' or both
+const WATER_RGB = [22, 72, 96];
+function drawRound(b, part) {
+    // THE ROUND: a short solid brass slug with a rounded nose and a lit band in its player's colour. Its real size never
+    // changes: both ends are 3D points sent through the camera, so it foreshortens as it tips and shrinks with depth.
+    const PH = phys(), PM = PXM, z = b.z, k = b.vs ?? projK(z), Lp = (15 + b.lvl * 2) * S * PH.size, Rp = (3.4 + b.lvl * 0.45) * S * PH.size;
+    const fog = z > 0 ? waterFog(z) : 0, mx = (c, f2) => `rgb(${c.map((v, i) => Math.round(v + (WATER_RGB[i] - v) * f2)).join(',')})`, fm = fog * 0.8;
+    if (part !== 'body') { // its shadow on the sand far below: through 20 m of water it only shows once the round is close to the sand
+      const hgt = clamp((SAND_D - z) / (SAND_D + 5), 0, 1), so = hgt * 70 * S, sz = 1 + hgt * 0.8, kf = dScale(SAND_D), fp = proj(b.wx, b.wy, SAND_D); /* shadow at sand size: as the round comes down it shrinks onto its shadow */
+      const sl = Lp * 0.6 * sz * kf * Math.max(0.35, Math.hypot(b.dx, b.dy)), sw = Rp * 1.3 * sz * kf;
+      ctx.save(); ctx.translate(fp[0] + so * 0.7 * kf, fp[1] + so * kf); ctx.rotate(Math.atan2(b.dy, b.dx)); const sa = Math.max(0.04, shadowOf(z).a); /* faint and soft when far above the sand, dark and sharp near it */ if (sa < 0.03) { ctx.restore(); } else { ctx.fillStyle = `rgba(40,30,15,${sa})`;
+      rr(-sl / 2, -sw / 2, sl, sw, sw / 2); ctx.fill(); ctx.restore(); }
+    }
+    if (part === 'shadow') return;
+    const hx = b.dx * Lp / 2, hy = b.dy * Lp / 2, hz = b.dz * Lp / 2 / PM;
+    const N0 = proj(b.wx + hx, b.wy + hy, z + hz), T0 = proj(b.wx - hx, b.wy - hy, z - hz), C = proj(b.wx, b.wy, z), kc = C[2] || 1;
+    /* its size comes from dScale (owner's choice: a lot smaller toward the sand), not the camera; it still foreshortens as it tips nose-down */
+    const ds = dScale(z), N = [C[0] + (N0[0] - C[0]) / kc * ds, C[1] + (N0[1] - C[1]) / kc * ds], T = [C[0] + (T0[0] - C[0]) / kc * ds, C[1] + (T0[1] - C[1]) / kc * ds];
+    const vx = N[0] - T[0], vy = N[1] - T[1], l0 = Math.hypot(vx, vy), a1 = Math.atan2(vy, vx), rs = Rp * ds, r = Math.max(PH.minR ?? 2.4, rs), l1 = l0 * r / Math.max(1e-3, rs); /* much smaller toward the sand, but never below minR (ChatGPT: keep it readable) */
+    const fore = clamp(Math.hypot(b.dx, b.dy), 0, 1), face = Math.sqrt(Math.max(0, 1 - fore * fore));
+    /* THREE LOOKS (drawing only: size, path and hits are the same): A original; B capsule with three fins and a wake;
+       C a longer shaft. Nose-down a round shows only its back (at 83 deg about 12% of its length), so B gives it a
+       silhouette that still reads from behind and C stretches what is left of the shaft. */
+    const sty = PH.pstyle || 'A', hd = Math.hypot(b.dx, b.dy), a = sty === 'C' && hd > 1e-3 ? Math.atan2(b.dy, b.dx) : a1, l = sty === 'C' ? l1 * 1.6 + r * 2.2 * (1 - fore) : sty === 'B' ? l1 * 1.15 + r * 0.8 * (1 - fore) : l1;
+    const NETC = b.rt === 'net', dark = mx(lit(NETC ? [70, 80, 95] : [88, 60, 18], z), fm), light = mx(lit(NETC ? [245, 250, 255] : [255, 236, 160], z), fm), base = mx(lit(NETC ? [185, 196, 208] : [204, 158, 56], z), fm), band = mx(hexRgb(b.seat.color), fm); /* body darkens as the water takes the light (red first); the player's colour stays bright */
+    ctx.save(); ctx.globalAlpha = 1 - fog * 0.35;
+    if (b.st === 'air') { // a short motion blur, nothing more
+      const sp2 = Math.hypot(b.vx, b.vy) || 1, bl = Math.min(60 * S, sp2 * 0.03), ux = b.vx / sp2, uy = b.vy / sp2;
+      const g = ctx.createLinearGradient(T[0], T[1], T[0] - ux * bl, T[1] - uy * bl); g.addColorStop(0, 'rgba(255,240,200,.35)'); g.addColorStop(1, 'rgba(255,240,200,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(T[0] - uy * r, T[1] + ux * r); ctx.lineTo(T[0] - ux * bl, T[1] - uy * bl); ctx.lineTo(T[0] + uy * r, T[1] - ux * r); ctx.closePath(); ctx.fill();
+    }
+    if (sty === 'B') { // the wake (under water) and three spinning fins at the tail, placed in 3D so they read from any angle
+      const ca = Math.cos(a), sa2 = Math.sin(a);
+      if (z > 0) { const wl = r * (1.5 + 5 * fore), wa = 0.3 * (1 - fog), g2 = ctx.createLinearGradient(T[0], T[1], T[0] - ca * wl, T[1] - sa2 * wl); g2.addColorStop(0, `rgba(235,250,255,${wa})`); g2.addColorStop(1, 'rgba(235,250,255,0)');
+        ctx.fillStyle = g2; ctx.beginPath(); ctx.moveTo(T[0] - sa2 * r * 0.9, T[1] + ca * r * 0.9); ctx.lineTo(T[0] - ca * wl, T[1] - sa2 * wl); ctx.lineTo(T[0] + sa2 * r * 0.9, T[1] - ca * r * 0.9); ctx.closePath(); ctx.fill();
+        const hr = r * (1.55 + 0.25 * Math.sin(time * 9 + b.age * 3)); ctx.strokeStyle = `rgba(235,250,255,${wa * 0.7})`; ctx.lineWidth = Math.max(0.8, 0.9 * S); ell(T[0], T[1], hr, hr); ctx.stroke(); }
+      const ux = hd > 1e-3 ? b.dy / hd : 1, uy = hd > 1e-3 ? -b.dx / hd : 0, wx2 = -b.dz * uy, wy2 = b.dz * ux, fin = mx(lit([40, 46, 56], z), fm);
+      for (let i = 0; i < 3; i++) { const ph = (b.age || 0) * 5 + i * TAU / 3, fx = Math.cos(ph) * ux + Math.sin(ph) * wx2, fy = Math.cos(ph) * uy + Math.sin(ph) * wy2;
+        const r0x = T[0] + fx * r * 0.7, r0y = T[1] + fy * r * 0.7;
+        ctx.fillStyle = i ? fin : band; ctx.strokeStyle = 'rgba(8,16,26,.7)'; ctx.lineWidth = Math.max(0.7, 0.6 * S); ctx.beginPath(); ctx.moveTo(r0x, r0y); ctx.lineTo(r0x + b.dx * r * 1.8, r0y + b.dy * r * 1.8); ctx.lineTo(T[0] + fx * r * 2.2 - b.dx * r * 0.5, T[1] + fy * r * 2.2 - b.dy * r * 0.5); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    }
+    ctx.translate(T[0], T[1]); ctx.rotate(a);
+    if (PH.outline !== false && z > 0) { /* UNDER WATER: a dark outline and a ring in the player's colour at its back, so a small deep round still stands out from the water and sand */
+      ctx.fillStyle = 'rgba(8,16,26,.7)'; rr(-r * 0.6 - 1.3 * S, -r - 1.3 * S, l + r * 1.4 + 2.6 * S, 2 * r + 2.6 * S, r + 1.3 * S); ctx.fill();
+      ctx.strokeStyle = band; ctx.lineWidth = Math.max(1.2, r * 0.45); ell(0, 0, Math.max(0.8, r * face + 1.2 * S), r + 1.2 * S); ctx.stroke();
+    }
+    const g = ctx.createLinearGradient(0, -r, 0, r); g.addColorStop(0, dark); g.addColorStop(0.28, light); g.addColorStop(0.55, base); g.addColorStop(1, dark);
+    const cap = () => { ctx.fillStyle = dark; ell(0, 0, Math.max(0.3, r * face), r); ctx.fill(); ctx.strokeStyle = band; ctx.lineWidth = Math.max(0.8, r * 0.3); ell(0, 0, Math.max(0.3, r * face * 0.6), r * 0.6); ctx.stroke(); };
+    const nose = () => { ctx.fillStyle = sty === 'B' ? dark : g; ell(l, 0, Math.max(0.3, r * (0.2 + fore)), r); ctx.fill(); };
+    const body = () => {
+      ctx.fillStyle = g; ctx.fillRect(0, -r, l, 2 * r);
+      ctx.fillStyle = band; ctx.fillRect(l * 0.1, -r, Math.max(1, l * 0.16), 2 * r);
+      ctx.fillStyle = `rgba(255,255,235,${0.55 * (1 - fog)})`; ctx.fillRect(l * 0.32, -r * 0.6, l * 0.5, Math.max(0.6, r * 0.22)); // the shine along its top
+    };
+    if (b.dz > 0) { nose(); body(); cap(); } else { cap(); body(); nose(); } // the end nearer the camera is drawn last
+    if (z > 0 && r > 1.6) { ctx.restore(); ctx.save(); drawSeatShape(seats.indexOf(b.seat), T[0], T[1], Math.max(2.2 * S, r * 0.9), '#fff'); ctx.restore(); ctx.save(); ctx.translate(T[0], T[1]); ctx.rotate(a); } // the player's shape on the back
+    if (fog < 0.85) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.3 * (1 - fog); ctx.fillStyle = band; ell(l * 0.18, 0, l * 0.1 + r, r * 1.6); ctx.fill(); } // the lit band
+    ctx.restore();
+}
+// DEPTH PASS (test mode, ChatGPT review 17 Dec): everything in the water is drawn deepest first, so a nearer thing covers a
+// deeper one and a round visibly passes under shallow fish and over deep coral. Thin sheets of water lie between the
+// layers (3, 7, 12, 17 m), each with its own drifting specks moving at its own pace, so deeper things sit under more
+// water. Landmarks stand on the sand: rock up to 15 m, coral to 10 m, kelp to 4 m; display fish swim at 2, 5, 10 and 15 m.
+// All drawing: nothing here touches where a round goes, what it hits or any odds.
+const depthPassOn = () => envTest() && phys().dsort !== false;
+let LMK = [], lmkKey = '';
+function landmarks() {
+  const key = [W, H, SAND_D, seats.length].join('|'); if (key === lmkKey) return LMK; lmkKey = key; LMK = [];
+  const Wm = W / PXM, Hm = H / PXM, kinds = [['kelp', 4], ['coral', 10], ['rock', 15]], n = Math.max(6, Math.round(Wm * Hm / 20)), pv = seats.map(pivot);
+  for (let i = 0; LMK.length < n && i < 400; i++) {
+    const x = (0.05 + 0.9 * pondHash(i * 4.17 + 11)) * W, y = (0.08 + 0.84 * pondHash(i * 6.31 + 5)) * H;
+    if (pv.some(p => Math.hypot(p.x - x, p.y - y) < 3.2 * PXM) || LMK.some(m => Math.hypot(m.x - x, m.y - y) < 2.6 * PXM)) continue;
+    const [kind, top] = kinds[LMK.length % 3];
+    LMK.push({x, y, kind, top: clamp(top + (pondHash(i * 9.1) - 0.5) * 1.5, 1, SAND_D - 1), r: (kind === 'rock' ? 1.1 : kind === 'coral' ? 0.7 : 0.09) * PXM * (0.8 + 0.4 * pondHash(i * 2.7)), h: i});
+  }
+  return LMK;
+}
+// scenery is placed in perspective (deeper = pulled toward the middle, so a kelp stalk leans out as it rises);
+// rounds and targets stay straight-down, so the aim is the same from every seat
+const sceneP = (x, y, z) => { if (phys().sceneP === false) return [x, y]; const k = dScale(z); return [W / 2 + (x - W / 2) * k, H / 2 + (y - H / 2) * k]; };
+const wcol = (c, z, a = 1) => { const f = waterFog(z) * 0.8, q = lit(c, z); return `rgba(${q.map((v, i) => Math.round(v + (WATER_RGB[i] - v) * f)).join(',')},${a})`; };
+function drawLmkSeg(m, z) {
+  const k = dScale(z), [x, y] = sceneP(m.x, m.y, z), span = Math.max(0.5, SAND_D - m.top), up = clamp((SAND_D - z) / span, 0, 1), top = z <= m.top + 0.01;
+  if (m.kind === 'rock') {
+    const R = m.r * k * (1.25 - 0.35 * up); ctx.fillStyle = wcol(top ? [150, 140, 122] : [96, 88, 80], z); ctx.beginPath();
+    for (let i = 0; i <= 9; i++) { const an = i / 9 * TAU, w = 0.82 + 0.25 * pondHash(m.h * 3 + i); i ? ctx.lineTo(x + Math.cos(an) * R * w, y + Math.sin(an) * R * w) : ctx.moveTo(x + Math.cos(an) * R * w, y + Math.sin(an) * R * w); }
+    ctx.closePath(); ctx.fill(); if (top) { ctx.fillStyle = wcol([190, 180, 160], z, 0.5); ell(x - R * 0.25, y - R * 0.25, R * 0.45, R * 0.35); ctx.fill(); }
+  } else if (m.kind === 'coral') {
+    if (!top) { const R = m.r * k * 0.32; ctx.fillStyle = wcol([150, 90, 80], z); ell(x, y, R, R); ctx.fill(); return; }
+    for (let i = 0; i < 7; i++) { const an = i / 7 * TAU + m.h, d = m.r * k * 0.55 * (i ? 1 : 0), R = m.r * k * (0.42 + 0.15 * pondHash(m.h + i)); ctx.fillStyle = wcol(i % 2 ? [236, 118, 108] : [250, 160, 130], z); ell(x + Math.cos(an) * d, y + Math.sin(an) * d, R, R); ctx.fill(); }
+    ctx.fillStyle = wcol([255, 220, 200], z, 0.6); for (let i = 0; i < 12; i++) { const an = pondHash(m.h * 7 + i) * TAU, d = m.r * k * 0.8 * pondHash(m.h + i * 3); ell(x + Math.cos(an) * d, y + Math.sin(an) * d, 1.2 * S * k, 1.2 * S * k); ctx.fill(); }
+  } else { // kelp: a thin stalk swaying more toward its tip, blades at the top that stream with the water
+    const U = curU(time, z), sw = up * up * 0.35 * PXM * Math.sin(time * 0.8 + m.h), xs = x + sw + U[0] * PXM * up * 1.5, ys = y + U[1] * PXM * up * 1.5, R = Math.max(1, m.r * k * 1.4);
+    ctx.fillStyle = wcol([72, 112, 48], z); ell(xs, ys, R, R); ctx.fill();
+    if (top || Math.abs((z * 2) % 5) < 0.3) { const an = Math.atan2(U[1] || 0.3, U[0] || 1) + 0.6 * Math.sin(time * 1.1 + m.h + z), L = (top ? 0.6 : 0.35) * PXM * k;
+      for (const off of top ? [-0.5, 0, 0.5] : [0.8]) { ctx.save(); ctx.translate(xs, ys); ctx.rotate(an + off); ctx.fillStyle = wcol([100, 156, 62], z, 0.95); ell(L * 0.5, 0, L * 0.5, L * 0.12); ctx.fill(); ctx.restore(); } }
+  }
+}
+const SCHOOLS = [[2, [255, 170, 60]], [5, [90, 205, 235]], [10, [245, 232, 120]], [15, [205, 125, 225]]];
+function schoolFish() {
+  const out = [];
+  SCHOOLS.forEach(([z, c], i) => { if (z >= SAND_D) return;
+    const t = time * (0.05 + 0.012 * i), cx = W * (0.5 + 0.36 * Math.sin(t + i * 2.1)), cy = H * (0.5 + 0.3 * Math.sin(t * 1.37 + i)), hx = 0.36 * W * Math.cos(t + i * 2.1), hy = 0.3 * 1.37 * H * Math.cos(t * 1.37 + i), hdg = Math.atan2(hy, hx);
+    for (let j = 0; j < 7; j++) { const ox = (pondHash(i * 31 + j) - 0.5) * 2.4 * PXM, oy = (pondHash(i * 17 + j * 5) - 0.5) * 1.6 * PXM; out.push({z: z + j * 0.04, x: cx + ox * Math.cos(hdg) - oy * Math.sin(hdg), y: cy + ox * Math.sin(hdg) + oy * Math.cos(hdg), a: hdg, c, w: time * 9 + j}); } });
+  return out;
+}
+function drawSchoolFish(f) {
+  const k = dScale(f.z), [x, y] = sceneP(f.x, f.y, f.z), L = 0.55 * PXM * k; ctx.save(); ctx.translate(x, y); ctx.rotate(f.a);
+  ctx.fillStyle = wcol(f.c, f.z); ell(0, 0, L * 0.5, L * 0.2); ctx.fill();
+  const tw = Math.sin(f.w) * L * 0.08; ctx.beginPath(); ctx.moveTo(-L * 0.42, 0); ctx.lineTo(-L * 0.72, -L * 0.2 + tw); ctx.lineTo(-L * 0.72, L * 0.2 + tw); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = wcol([20, 20, 30], f.z, 0.8); ell(L * 0.3, -L * 0.06, L * 0.04, L * 0.04); ctx.fill(); ctx.restore();
+}
+// the water itself between the layers: a light blue veil and its own specks, drifting at its own pace (faster near the top)
+const SHEETS = [[3, 0.22], [7, 0.13], [12, 0.07], [17, 0.035]];
+function drawSheet(z, v) {
+  ctx.fillStyle = `rgba(${WATER_RGB.join(',')},0.07)`; ctx.fillRect(0, 0, W, H);
+  const U = curU(time, z), an = (U[0] || U[1]) ? Math.atan2(U[1], U[0]) : 0.6, dx = Math.cos(an) * v * PXM * time, dy = Math.sin(an) * v * PXM * time, k = dScale(z);
+  ctx.fillStyle = `rgba(225,245,255,${(0.32 * (1 - waterFog(z))).toFixed(3)})`;
+  for (let i = 0; i < 46; i++) { const x = ((pondHash(z * 13 + i * 3.7) * W + dx * (0.7 + 0.6 * pondHash(i))) % W + W) % W, y = ((pondHash(z * 7 + i * 5.3) * H + dy) % H + H) % H, r = (0.8 + 1.4 * pondHash(z + i * 9)) * S * k; ell(x, y, r, r * 0.8); ctx.fill(); }
+}
+function drawDepthPass() {
+  const P = phys(), items = [], add = (z, f) => items.push({z, f});
+  for (const t of drawTargets(true)) add(t.z, () => drawTarget1(t));
+  if (P.marks !== false) for (const m of landmarks()) { for (let z = SAND_D - 0.25; z > m.top; z -= 0.5) { const zz = z; add(zz, () => drawLmkSeg(m, zz)); } add(m.top, () => drawLmkSeg(m, m.top)); }
+  if (P.tfish !== false) for (const f of schoolFish()) add(f.z, () => drawSchoolFish(f));
+  if (P.haze !== false) for (const [z, v] of SHEETS) if (z < SAND_D) add(z, () => drawSheet(z, v));
+  if (motes && (P.cur ?? 0) > 0) for (const m of motes) add(m.z, () => drawMote(m));
+  for (const q of bubs) add(q.z, () => drawBub(q));
+  for (const b of bullets) if (b.wx != null && b.z > 0) { add(SAND_D - 0.001, () => drawRound(b, 'shadow')); add(b.z, () => drawRound(b, 'body')); }
+  items.sort((p2, q2) => q2.z - p2.z);
+  for (const it of items) { ctx.save(); it.f(); ctx.restore(); }
+  // a faint player mark stays on each round even when a fish or coral covers it for a moment
+  for (const b of bullets) if (b.wx != null && b.z > 0) { const C = proj(b.wx, b.wy, b.z); ctx.save(); ctx.globalAlpha = 0.35; drawSeatShape(seats.indexOf(b.seat), C[0], C[1], Math.max(2.2 * S, 3 * S * dScale(b.z)), '#fff'); ctx.restore(); }
+}
 function drawScene() {
   // the pond bed lies deep below: drawn a little larger and shifted against the slow camera drift (parallax)
   const cam = envTest() ? {x: 0, y: 0} : pondCam(), m = 36 * S, px = v => Math.round(v * DPR) / DPR; // whole device pixels keep the copy fast and sharp
@@ -3467,7 +3619,7 @@ function drawScene() {
   const bed = envTest() && envEnsure() ? envCache.bed : bgBed; // test mode: the sand with its measuring marks baked in
   if (envTest() && (phys().ortho || !phys().walls)) drawSand(); // no walls (or straight down): open sand under the whole view, no box
   else ctx.drawImage(bed, px(-m + cam.x), px(-m + cam.y), bgBed.width / DPR, bgBed.height / DPR);
-  drawMotes(); // specks drifting with the current
+  if (!depthPassOn()) drawMotes(); // specks drifting with the current (in the depth pass they are drawn in depth order)
   const bare = envTest(); // test mode: only the sea floor, the guns and the rounds
   deepCam = bare ? cam : {x: 0, y: 0};
   if (bare) drawCaustics(); // light on the sand
@@ -3502,7 +3654,7 @@ function drawScene() {
     ctx.globalAlpha = 1;
   }
   // rock dust and sparks where a shot glanced off a trench wall
-  if (bare) drawTargets(); // practice targets hanging in the water
+  if (bare && depthPassOn()) drawDepthPass(); else if (bare) drawTargets(); // practice targets hanging in the water (depth pass: with everything else, deepest first)
   if (bare) drawWaterSurface(); // the surface sheet at 0 m; splashes sit on it
   chips = chips.filter(c => time - c.t0 < (c.splash ? 1.4 : 0.45));
   for (const c of chips) {
@@ -3570,56 +3722,13 @@ function drawScene() {
   // bubbles the rounds left behind: they stay where they were made and rise toward us, growing and fading
   // bubbles: little spheres of air rising through the water toward the surface, seen through the same camera
   ctx.lineWidth = 0.9 * S;
-  for (const q of bubs) { const p2 = proj(q.wx, q.wy, q.z), r = q.r * dScale(q.z), f = waterFog(q.z), life = 1 - (time - q.t0) / BUB_LIFE; ctx.strokeStyle = `rgba(215,242,255,${0.65 * (1 - f * 0.75) * life})`; ell(p2[0], p2[1], r, r); ctx.stroke(); if (r > 1.2 * S) { ctx.fillStyle = `rgba(255,255,255,${0.5 * (1 - f)})`; ell(p2[0] - r * 0.35, p2[1] - r * 0.35, r * 0.3, r * 0.3); ctx.fill(); } }
-  const WATER_RGB = [22, 72, 96];
-  for (const b of bullets) {
-    if (b.wx == null) continue;
-    // THE ROUND: a short solid brass slug with a rounded nose and a lit band in its player's colour. Its real size never
-    // changes: both ends are 3D points sent through the camera, so it foreshortens as it tips and shrinks with depth.
-    const PH = phys(), PM = PXM, z = b.z, k = b.vs ?? projK(z), Lp = (15 + b.lvl * 2) * S * PH.size, Rp = (3.4 + b.lvl * 0.45) * S * PH.size;
-    const fog = z > 0 ? waterFog(z) : 0, mx = (c, f2) => `rgb(${c.map((v, i) => Math.round(v + (WATER_RGB[i] - v) * f2)).join(',')})`, fm = fog * 0.8;
-    { // its shadow on the sand far below: through 20 m of water it only shows once the round is close to the sand
-      const hgt = clamp((SAND_D - z) / (SAND_D + TLV_H[TLV_H.length - 1]), 0, 1), so = hgt * 70 * S, sz = 1 + hgt * 0.8, kf = dScale(SAND_D), fp = proj(b.wx, b.wy, SAND_D); /* shadow at sand size: as the round comes down it shrinks onto its shadow */
-      const sl = Lp * 0.6 * sz * kf * Math.max(0.35, Math.hypot(b.dx, b.dy)), sw = Rp * 1.3 * sz * kf;
-      ctx.save(); ctx.translate(fp[0] + so * 0.7 * kf, fp[1] + so * kf); ctx.rotate(Math.atan2(b.dy, b.dx)); const sa = Math.max(0.04, shadowOf(z).a); /* faint and soft when far above the sand, dark and sharp near it */ if (sa < 0.03) { ctx.restore(); } else { ctx.fillStyle = `rgba(40,30,15,${sa})`;
-      rr(-sl / 2, -sw / 2, sl, sw, sw / 2); ctx.fill(); ctx.restore(); }
-    }
-    const hx = b.dx * Lp / 2, hy = b.dy * Lp / 2, hz = b.dz * Lp / 2 / PM;
-    const N0 = proj(b.wx + hx, b.wy + hy, z + hz), T0 = proj(b.wx - hx, b.wy - hy, z - hz), C = proj(b.wx, b.wy, z), kc = C[2] || 1;
-    /* its size comes from dScale (owner's choice: a lot smaller toward the sand), not the camera; it still foreshortens as it tips nose-down */
-    const ds = dScale(z), N = [C[0] + (N0[0] - C[0]) / kc * ds, C[1] + (N0[1] - C[1]) / kc * ds], T = [C[0] + (T0[0] - C[0]) / kc * ds, C[1] + (T0[1] - C[1]) / kc * ds];
-    const vx = N[0] - T[0], vy = N[1] - T[1], l0 = Math.hypot(vx, vy), a = Math.atan2(vy, vx), rs = Rp * ds, r = Math.max(PH.minR ?? 2.4, rs), l = l0 * r / Math.max(1e-3, rs); /* much smaller toward the sand, but never below minR (ChatGPT: keep it readable) */
-    const fore = clamp(Math.hypot(b.dx, b.dy), 0, 1), face = Math.sqrt(Math.max(0, 1 - fore * fore));
-    const NETC = b.rt === 'net', dark = mx(lit(NETC ? [70, 80, 95] : [88, 60, 18], z), fm), light = mx(lit(NETC ? [245, 250, 255] : [255, 236, 160], z), fm), base = mx(lit(NETC ? [185, 196, 208] : [204, 158, 56], z), fm), band = mx(hexRgb(b.seat.color), fm); /* body darkens as the water takes the light (red first); the player's colour stays bright */
-    ctx.save(); ctx.globalAlpha = 1 - fog * 0.35;
-    if (b.st === 'air') { // a short motion blur, nothing more
-      const sp2 = Math.hypot(b.vx, b.vy) || 1, bl = Math.min(60 * S, sp2 * 0.03), ux = b.vx / sp2, uy = b.vy / sp2;
-      const g = ctx.createLinearGradient(T[0], T[1], T[0] - ux * bl, T[1] - uy * bl); g.addColorStop(0, 'rgba(255,240,200,.35)'); g.addColorStop(1, 'rgba(255,240,200,0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(T[0] - uy * r, T[1] + ux * r); ctx.lineTo(T[0] - ux * bl, T[1] - uy * bl); ctx.lineTo(T[0] + uy * r, T[1] - ux * r); ctx.closePath(); ctx.fill();
-    }
-    ctx.translate(T[0], T[1]); ctx.rotate(a);
-    if (PH.outline !== false && z > 0) { /* UNDER WATER: a dark outline and a ring in the player's colour at its back, so a small deep round still stands out from the water and sand */
-      ctx.fillStyle = 'rgba(8,16,26,.7)'; rr(-r * 0.6 - 1.3 * S, -r - 1.3 * S, l + r * 1.4 + 2.6 * S, 2 * r + 2.6 * S, r + 1.3 * S); ctx.fill();
-      ctx.strokeStyle = band; ctx.lineWidth = Math.max(1.2, r * 0.45); ell(0, 0, Math.max(0.8, r * face + 1.2 * S), r + 1.2 * S); ctx.stroke();
-    }
-    const g = ctx.createLinearGradient(0, -r, 0, r); g.addColorStop(0, dark); g.addColorStop(0.28, light); g.addColorStop(0.55, base); g.addColorStop(1, dark);
-    const cap = () => { ctx.fillStyle = dark; ell(0, 0, Math.max(0.3, r * face), r); ctx.fill(); ctx.strokeStyle = band; ctx.lineWidth = Math.max(0.8, r * 0.3); ell(0, 0, Math.max(0.3, r * face * 0.6), r * 0.6); ctx.stroke(); };
-    const nose = () => { ctx.fillStyle = g; ell(l, 0, Math.max(0.3, r * (0.2 + fore)), r); ctx.fill(); };
-    const body = () => {
-      ctx.fillStyle = g; ctx.fillRect(0, -r, l, 2 * r);
-      ctx.fillStyle = band; ctx.fillRect(l * 0.1, -r, Math.max(1, l * 0.16), 2 * r);
-      ctx.fillStyle = `rgba(255,255,235,${0.55 * (1 - fog)})`; ctx.fillRect(l * 0.32, -r * 0.6, l * 0.5, Math.max(0.6, r * 0.22)); // the shine along its top
-    };
-    if (b.dz > 0) { nose(); body(); cap(); } else { cap(); body(); nose(); } // the end nearer the camera is drawn last
-    if (z > 0 && r > 1.6) { ctx.restore(); ctx.save(); drawSeatShape(seats.indexOf(b.seat), T[0], T[1], Math.max(2.2 * S, r * 0.9), '#fff'); ctx.restore(); ctx.save(); ctx.translate(T[0], T[1]); ctx.rotate(a); } // the player's shape on the back
-    if (fog < 0.85) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.3 * (1 - fog); ctx.fillStyle = band; ell(l * 0.18, 0, l * 0.1 + r, r * 1.6); ctx.fill(); } // the lit band
-    ctx.restore();
-  }
+  if (!depthPassOn()) for (const q of bubs) drawBub(q);
+  for (const b of bullets) { if (b.wx == null || (depthPassOn() && b.z > 0)) continue; drawRound(b); } // under water they were drawn in the depth pass
   drawCapNets();
   ctx.restore(); // end of the shaken view: seats and text stay still
-  if (envTest()) drawEnvTest(); // under the gun, so the rulers never cover it
+  if (envTest() && !phys().clean) drawEnvTest(); // under the gun, so the rulers never cover it
   for (const s of seats) if ((settings.seatInput[s.i] || 'auto') !== 'none' && !(envTest() && s.i !== 0)) drawSeat(s);
-  for (const b of bullets) { /* a round under water right below a turret (steep shots) would be hidden by it: show a small ring in its player's colour on top */
+  if (!phys().clean) for (const b of bullets) { /* a round under water right below a turret (steep shots) would be hidden by it: show a small ring in its player's colour on top */
     if (b.wx == null || !(b.z > 0)) continue; const pv = pivot(b.seat);
     if (Math.hypot(b.x - pv.x, b.y - pv.y) < 70 * S * turretScale(b.seat)) { const rr3 = Math.max(3 * S, 7 * S * dScale(b.z)); ctx.save(); ctx.lineWidth = 3 * S; ctx.strokeStyle = 'rgba(8,16,26,.8)'; ell(b.x, b.y, rr3, rr3); ctx.stroke(); ctx.lineWidth = 1.6 * S; ctx.strokeStyle = b.seat.color; ell(b.x, b.y, rr3, rr3); ctx.stroke(); ctx.restore(); }
   }
