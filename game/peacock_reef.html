@@ -403,8 +403,16 @@ const angMin = s => Math.atan((TLV_H[3] + SAND_D) / cornerM(s)) * 180 / PI;
 const gunAng = s => clamp(s.ang ?? 65, angMin(s), ANG_MAX);
 // the barrel as seen from above: tipping it down makes it look shorter (it points away from us) - drawn and fired
 // from the same length, using the gun's shown angle, which swings smoothly toward the set angle
-const barrelFore = s => 0.42 + 0.58 * Math.cos((s.angVis ?? gunAng(s)) * PI / 180);
-const barrelLen = (s, lvl) => 14 + (26 + lvl * 4) * barrelFore(s);
+// ---- the turret is a real 3D machine, drawn through the fixed overhead camera ----
+// Gun frame (units of S px): X right, F forward along the barrel, Z up, the elevation hinge at (0,0,0).
+// GUN_LENS = the camera's distance above the hinge in the same units: a point Z above the hinge is drawn
+// GUN_LENS / (GUN_LENS - Z) times bigger. (From the real 30 m camera a 1 m gun would change size by only ~3%,
+// so the turret layer uses this closer, fixed lens; it is the same for every seat and never moves.)
+const GUN_LENS = 110;
+const gunBL = lvl => 40 + lvl * 4; // hinge to muzzle
+const gunPitch = s => (s.angVis ?? gunAng(s)) * PI / 180;
+// where the muzzle lands on screen, forward of the hinge: the round spawns exactly here
+const barrelLen = (s, lvl) => { const th = gunPitch(s), L = gunBL(lvl); return L * Math.cos(th) * GUN_LENS / (GUN_LENS + L * Math.sin(th)); };
 const shotGeom = s => { const t = Math.tan(gunAng(s) * PI / 180), h = TLV_H[turretLevel(s)], k = PX_M * S; return {air: h / t * k, range: (h + SAND_D) / t * k}; };
 // a round that stops (end of range, or reaching the cliffs at the edge) sinks onto the sand where it is: thud, puff, dent
 function landRound(b) {
@@ -2449,59 +2457,107 @@ function drawFish(f) {
   if (f.flash > 0) { ctx.fillStyle = 'rgba(214,72,42,.35)'; ell(0, 0, L * 0.4, Hh * 0.45); ctx.fill(); }
   ctx.restore();
 }
-// A real-looking mounted machine gun seen from above: armoured shield, receiver with spade grips, ammo box and feed belt,
-// perforated barrel jacket and a muzzle brake. The muzzle sits exactly where shoot() spawns the bullet (barrelLen * S).
+// The mechanical turret, built once and drawn for every seat through the same chain of transforms:
+//   tower height (drawSeat) -> platform yaw (the ctx rotation by s.off) -> elevation hinge pitch -> gun geometry
+//   -> muzzle -> projection to the screen.
+// The gun body, rear assembly (ammo box, grips), barrel and muzzle are ONE rigid piece turning on the hinge pins:
+// tip the barrel down and the back rises toward the camera; raise it and the back sinks. The yoke, pins and shield
+// sit on the platform: they turn left/right with it but do not tilt. (No front shield: from above it would hide the
+// barrel whenever it tips down past it.) Nothing is stretched or scaled to fake it -
+// every corner is a 3D point that is rotated, then projected, with hidden faces removed and faces drawn far-to-near.
+const GUN_MODEL = {};
+function gunModel(lvl) {
+  if (GUN_MODEL[lvl]) return GUN_MODEL[lvl];
+  const L = gunBL(lvl), je = 12 + 0.55 * (L - 12), P = [];
+  const box = (x0, x1, f0, f1, z0, z1, col, tilt = true) => P.push({k: 'box', x0, x1, f0, f1, z0, z1, col, tilt});
+  const cyl = (r, f0, f1, col, cap) => P.push({k: 'cyl', r, f0, f1, col, cap, tilt: true});
+  // on the platform (yaw only)
+  box(7.5, 9.5, -5, 5, -11, 1.5, '#3a4149', false); box(-9.5, -7.5, -5, 5, -11, 1.5, '#3a4149', false); // yoke plates
+  P.push({k: 'pin', r: 2.1, x0: -10.5, x1: 10.5, col: '#9aa3ab', tilt: false}); // the hinge pins
+  // the rigid gun (tilts on the hinge)
+  box(-6, 6, -14, 12, -4, 5, '#4a525a'); // receiver
+  box(-4.5, 4.5, -12, 8, 5, 6.6, '#2b3036'); // top cover
+  box(-19, -10, -9, 7, -7, 4, '#5f7036'); // ammo box
+  box(-18, -11, -2, 0, 4, 4.4, '#e6c868'); // stencil stripe
+  box(-10, -6, -4, 2, 0, 2.6, '#c9a03a'); // feed belt
+  box(6, 9.5, -5, -3, 0, 2.2, '#9aa3ab'); // charging handle
+  box(-6.5, -3, -21, -14, -2, 2, '#2a2420'); box(3, 6.5, -21, -14, -2, 2, '#2a2420'); // spade grips
+  box(-7, 7, -15.6, -14, -1, 2.8, 'player'); // player's colour on the grips
+  cyl(4.2, 12, je, '#3d444b'); // barrel jacket
+  cyl(4.7, je - 1.6, je, 'player'); // colour band
+  cyl(2.2, je, L - 6, '#8d969e'); // bare barrel
+  cyl(3.6, L - 6, L - 3.6, '#30363c'); cyl(3, L - 3.6, L - 2.4, '#1b1f23'); cyl(3.6, L - 2.4, L, '#30363c', '#050607'); // muzzle brake, bore
+  return GUN_MODEL[lvl] = P;
+}
+const HEXRGB = {};
+const hexRgb = c => HEXRGB[c] || (HEXRGB[c] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) || 200));
+const GUN_LIGHT = [-0.42, -0.55, 0.72]; // toward the light, screen frame: x right, y down, z up
+// all faces of the gun, rotated and projected. rot = the platform's screen rotation, rb = recoil (units)
+function gunFaces(s, lvl, rot, rb) {
+  const th = gunPitch(s), c = Math.cos(th), sn = Math.sin(th), pc = hexRgb(s.color);
+  const cr = Math.cos(-rot), sr = Math.sin(-rot); // light into the platform's frame (gun frame F = canvas -y)
+  const lx = GUN_LIGHT[0] * cr - GUN_LIGHT[1] * sr, ly = GUN_LIGHT[0] * sr + GUN_LIGHT[1] * cr, LT = [lx, -ly, GUN_LIGHT[2]];
+  const faces = [];
+  for (const part of gunModel(lvl)) {
+    const t = part.tilt, rgb = part.col === 'player' ? pc : hexRgb(part.col);
+    const R = (x, f, z) => t ? [x, (f - rb) * c + z * sn, -(f - rb) * sn + z * c] : [x, f, z]; // the hinge rotation
+    const N = (x, f, z) => t ? [x, f * c + z * sn, -f * sn + z * c] : [x, f, z];
+    const add = (pts, n, col) => {
+      let cx = 0, cf = 0, cz = 0; for (const q of pts) { cx += q[0]; cf += q[1]; cz += q[2]; } cx /= pts.length; cf /= pts.length; cz /= pts.length;
+      if (n[0] * -cx + n[1] * -cf + n[2] * (GUN_LENS - cz) <= 0) return; // faces away from the camera
+      const d = n[0] * LT[0] + n[1] * LT[1] + n[2] * LT[2], sh = 0.38 + 0.72 * Math.max(0, d) + (d > 0.85 ? 0.35 * (d - 0.85) / 0.15 : 0);
+      const cc = col ? hexRgb(col) : rgb;
+      faces.push({z: cz, p: pts.map(q => { const k = GUN_LENS / (GUN_LENS - q[2]); return [q[0] * k * S, -q[1] * k * S]; }),
+        c: `rgb(${Math.min(255, cc[0] * sh) | 0},${Math.min(255, cc[1] * sh) | 0},${Math.min(255, cc[2] * sh) | 0})`});
+    };
+    if (part.k === 'box') {
+      const {x0, x1, f0, f1, z0, z1} = part, v = (i, j, k) => R(i ? x1 : x0, j ? f1 : f0, k ? z1 : z0);
+      add([v(0,0,1), v(1,0,1), v(1,1,1), v(0,1,1)], N(0, 0, 1)); add([v(0,0,0), v(1,0,0), v(1,1,0), v(0,1,0)], N(0, 0, -1));
+      add([v(0,1,0), v(1,1,0), v(1,1,1), v(0,1,1)], N(0, 1, 0)); add([v(0,0,0), v(1,0,0), v(1,0,1), v(0,0,1)], N(0, -1, 0));
+      add([v(1,0,0), v(1,1,0), v(1,1,1), v(1,0,1)], N(1, 0, 0)); add([v(0,0,0), v(0,1,0), v(0,1,1), v(0,0,1)], N(-1, 0, 0));
+    } else {
+      const n = 12, ring = (f, r) => { const a = []; for (let i = 0; i < n; i++) { const g = i / n * TAU; a.push(part.k === 'pin' ? R(f, Math.cos(g) * r, Math.sin(g) * r) : R(Math.cos(g) * r, f, Math.sin(g) * r)); } return a; };
+      const A = part.k === 'pin' ? part.x0 : part.f0, B = part.k === 'pin' ? part.x1 : part.f1, ra = ring(A, part.r), rbb = ring(B, part.r);
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n, g = (i + 0.5) / n * TAU; add([ra[i], ra[j], rbb[j], rbb[i]], part.k === 'pin' ? N(0, Math.cos(g), Math.sin(g)) : N(Math.cos(g), 0, Math.sin(g))); }
+      add(rbb, part.k === 'pin' ? [1, 0, 0] : N(0, 1, 0), part.cap); add(ra, part.k === 'pin' ? [-1, 0, 0] : N(0, -1, 0));
+    }
+  }
+  faces.sort((p, q) => p.z - q.z); // far (low) first, near (high) last
+  return faces;
+}
+// the gun's shadow on the water far below: every part's outline dropped along the light onto the surface
+function drawGunShadow(s, lvl, rot) {
+  const th = gunPitch(s), c = Math.cos(th), sn = Math.sin(th);
+  const cr = Math.cos(-rot), sr = Math.sin(-rot), lx = GUN_LIGHT[0] * cr - GUN_LIGHT[1] * sr, ly = GUN_LIGHT[0] * sr + GUN_LIGHT[1] * cr;
+  ctx.beginPath();
+  for (const part of gunModel(lvl)) {
+    let pts;
+    if (part.k === 'box') { pts = []; for (let i = 0; i < 8; i++) pts.push([i & 1 ? part.x1 : part.x0, i & 2 ? part.f1 : part.f0, i & 4 ? part.z1 : part.z0]); }
+    else if (part.k === 'pin') pts = [[part.x0, -part.r, -part.r], [part.x1, -part.r, -part.r], [part.x0, part.r, part.r], [part.x1, part.r, part.r]];
+    else { pts = []; for (const f of [part.f0, part.f1]) for (const q of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) pts.push([q[0] * part.r, f, q[1] * part.r]); }
+    const g = pts.map(([x, f, z]) => { const F = part.tilt ? f * c + z * sn : f, Z = part.tilt ? -f * sn + z * c : z; return [(x - lx / GUN_LIGHT[2] * Z) * S, (-F - ly / GUN_LIGHT[2] * Z) * S]; });
+    g.sort((p, q) => p[0] - q[0] || p[1] - q[1]); // convex hull (monotone chain): one outline per part, all the same way round
+    const cross = (o, a2, b2) => (a2[0] - o[0]) * (b2[1] - o[1]) - (a2[1] - o[1]) * (b2[0] - o[0]), lo = [], up = [];
+    for (const q of g) { while (lo.length > 1 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+    for (let i = g.length - 1; i >= 0; i--) { const q = g[i]; while (up.length > 1 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+    const h = lo.slice(0, -1).concat(up.slice(0, -1)); ctx.moveTo(h[0][0], h[0][1]); for (const q of h) ctx.lineTo(q[0], q[1]); ctx.closePath();
+  }
+  ctx.fill('nonzero');
+}
 function drawMachineGun(s, lvl, rec) {
-  // Like a crane arm: the gun pivots on its mount, so as the barrel tips DOWN into the water the back end (receiver,
-  // grips, ammo box) swings UP toward us and looks bigger, while the barrel points away and looks shorter.
-  // Seen by the camera above: the gun pivots on its mount, so tipping the barrel DOWN lifts the back end UP toward the
-  // camera (bigger) and drops the muzzle away from it (smaller and slimmer); swinging it flatter does the opposite.
-  // Each end's size is camera height / (camera height - its height), with the camera close enough to show it.
-  const pitch = Math.sin((s.angVis ?? gunAng(s)) * PI / 180), CAMG = 1.2;
-  const rk = CAMG / (CAMG - 0.42 * pitch) / (CAMG / (CAMG - 0.42 * 0.45)), fk = CAMG / (CAMG + 1.0 * pitch) / (CAMG / (CAMG + 0.45)); // back and muzzle size, 1 at about 27 degrees
-  ctx.save(); ctx.scale(rk, rk); // the back end (ammo box, shield, receiver, grips)
-  const u = S, tip = -barrelLen(s, lvl) * u, b = rec; // the muzzle stays where the round comes out // b: recoil pushes the gun back toward the player
-  const metal = (x0, x1, c0, c1, c2) => { const g = ctx.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, c0); g.addColorStop(0.45, c1); g.addColorStop(1, c2); return g; };
-  // ammo box and feed belt (left side)
-  ctx.fillStyle = metal(-24 * u, -12 * u, '#3f4d24', '#7d8f4a', '#2e3a1a'); rr(-24 * u, -8 * u + b * 0.3, 12 * u, 17 * u, 1.5 * u); ctx.fill();
-  ctx.strokeStyle = 'rgba(10,12,8,.8)'; ctx.lineWidth = 1 * u; ctx.stroke();
-  ctx.fillStyle = 'rgba(255,230,120,.55)'; rr(-22 * u, -1 * u + b * 0.3, 8 * u, 2 * u, 0.5 * u); ctx.fill(); // stencil stripe
-  const feed = (1 - s.recoil) * 3 * u;
-  for (let i = 0; i < 4; i++) { const x = -12 * u + i * 2.4 * u + feed * (i === 3 ? 0 : 0.3), y = -5 * u + b * 0.5; ctx.fillStyle = '#c9a03a'; rr(x, y - 2.6 * u, 1.8 * u, 5.2 * u, 0.6 * u); ctx.fill(); ctx.fillStyle = '#8a6a1e'; rr(x, y - 2.6 * u, 1.8 * u, 1.4 * u, 0.4 * u); ctx.fill(); }
-  // armoured shield: a curved plate across the front of the mount
-  ctx.save(); ctx.translate(0, b * 0.2);
-  ctx.fillStyle = metal(-30 * u, 30 * u, '#2c3440', '#8794a6', '#232a33');
-  ctx.beginPath(); ctx.arc(0, 18 * u, 36 * u, PI * 1.2, PI * 1.8); ctx.arc(0, 18 * u, 30 * u, PI * 1.8, PI * 1.2, true); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(8,10,14,.9)'; ctx.lineWidth = 1.2 * u; ctx.stroke();
-  ctx.fillStyle = 'rgba(230,235,245,.6)'; for (let i = 0; i < 6; i++) { const a = PI * (1.24 + i * 0.104); ell(Math.cos(a) * 33 * u, 18 * u + Math.sin(a) * 33 * u, 0.9 * u, 0.9 * u); ctx.fill(); }
-  ctx.restore();
-  // receiver, top cover, charging handle, spade grips
-  ctx.fillStyle = metal(-7 * u, 7 * u, '#1f2328', '#6f7880', '#1a1d21'); rr(-7 * u, -14 * u + b, 14 * u, 24 * u, 2 * u); ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1 * u; ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-5 * u, -10 * u + b); ctx.lineTo(5 * u, -10 * u + b); ctx.moveTo(-5 * u, 2 * u + b); ctx.lineTo(5 * u, 2 * u + b); ctx.stroke();
-  ctx.fillStyle = '#9aa3ab'; rr(7 * u, -6 * u + b, 4 * u, 2.4 * u, 1 * u); ctx.fill();
-  for (const sg of [-1, 1]) { ctx.fillStyle = '#2a2420'; rr(sg * 5 * u - 1.8 * u, 10 * u + b, 3.6 * u, 7 * u, 1.6 * u); ctx.fill(); }
-  ctx.fillStyle = s.color; rr(-7 * u, 7 * u + b, 14 * u, 2 * u, 0.6 * u); ctx.fill(); // player's colour on the grips
-  ctx.restore(); // the barrel is drawn at its own size: from the back end's size down to the muzzle's
-  // barrel jacket, bare barrel and muzzle brake, angled DOWN into the trench: seen from above they narrow and darken
-  // toward the muzzle (it is further from us). The muzzle still sits where shoot() spawns the bullet.
-  const jy0 = -14 * u, jy1 = jy0 + (tip + 14 * u) * 0.55, tp = y => { const f = clamp((y - jy0) / (tip - jy0), 0, 1); return rk + (fk - rk) * f; };
-  const trap = (y0, y1, w0, w1) => { ctx.beginPath(); ctx.moveTo(-w0 * tp(y0), y0 + b); ctx.lineTo(w0 * tp(y0), y0 + b); ctx.lineTo(w1 * tp(y1), y1 + b); ctx.lineTo(-w1 * tp(y1), y1 + b); ctx.closePath(); };
-  ctx.fillStyle = metal(-4.6 * u, 4.6 * u, '#24292e', '#7b858e', '#1c2024'); trap(jy0, jy1, 4.6 * u, 4.6 * u); ctx.fill();
-  ctx.fillStyle = '#07090b'; for (let y = jy0 - 3 * u; y > jy1 + 2 * u; y -= 3.6 * u) for (const x of [-2 * u, 2 * u]) { ell(x * tp(y), y + b, 1 * u * tp(y), 1.2 * u * tp(y)); ctx.fill(); }
-  ctx.fillStyle = s.color; trap(jy1 + 1.2 * u, jy1 - 1 * u, 5 * u, 5 * u); ctx.fill();
-  ctx.fillStyle = metal(-2.4 * u, 2.4 * u, '#30363c', '#b8c1c9', '#262b30'); trap(jy1, tip + 6 * u, 2.4 * u, 2.4 * u); ctx.fill();
-  ctx.fillStyle = metal(-4 * u, 4 * u, '#1d2125', '#8a949c', '#181b1f'); trap(tip + 7 * u, tip, 4 * u, 4 * u); ctx.fill();
-  ctx.strokeStyle = '#050607'; ctx.lineWidth = 1.2 * u; const w2 = 4 * u * tp(tip); ctx.beginPath(); ctx.moveTo(-w2, tip + 2.5 * u + b); ctx.lineTo(w2, tip + 2.5 * u + b); ctx.moveTo(-w2, tip + 4.8 * u + b); ctx.lineTo(w2, tip + 4.8 * u + b); ctx.stroke();
-  // the downward lean: the barrel's far end falls into shade, and its underside shows as a dark edge
-  const sh = ctx.createLinearGradient(0, jy0 + b, 0, tip + b); sh.addColorStop(0, 'rgba(0,4,14,0)'); sh.addColorStop(1, 'rgba(0,4,14,.45)');
-  ctx.fillStyle = sh; trap(jy0, tip, 4.6 * u, 4 * u); ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.moveTo(4.6 * u * tp(jy0), jy0 + b); ctx.lineTo(4 * u * tp(tip), tip + b); ctx.lineTo(4 * u * tp(tip) - 1.2 * u, tip + b); ctx.lineTo(4.6 * u * tp(jy0) - 1.6 * u, jy0 + b); ctx.closePath(); ctx.fill();
+  const u = S, rb = rec / u, rot = s.normal + PI / 2 + s.off;
+  for (const fc of gunFaces(s, lvl, rot, rb)) {
+    ctx.fillStyle = fc.c; ctx.beginPath(); ctx.moveTo(fc.p[0][0], fc.p[0][1]); for (let i = 1; i < fc.p.length; i++) ctx.lineTo(fc.p[i][0], fc.p[i][1]); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = fc.c; ctx.lineWidth = 0.6; ctx.stroke(); // closes hairline seams between faces
+  }
+  // the muzzle, projected: flash and shell come from the real transformed points
+  const th = gunPitch(s), L = gunBL(lvl), mf = (L - rb) * Math.cos(th), mz = -(L - rb) * Math.sin(th), mk = GUN_LENS / (GUN_LENS - mz);
+  const tip = -mf * mk * u, b = 0;
   // spent shell flying out to the right
   if (s.recoil > 0.05) { const q = 1 - s.recoil; ctx.save(); ctx.translate(9 * u + q * 30 * u, -4 * u + q * 16 * u - Math.sin(q * PI) * 8 * u); ctx.rotate(q * 9); ctx.fillStyle = '#d9b04a'; rr(-1.2 * u, -3 * u, 2.4 * u, 6 * u, 0.8 * u); ctx.fill(); ctx.restore(); }
   // muzzle flash: white-hot core, side jets from the brake, a forward cone, and smoke
   if (s.recoil > 0.4) {
-    const k = (s.recoil - 0.4) / 0.6, y = tip + b, fr = (12 + lvl * 2) * u * (0.6 + k * 0.6);
+    const k = (s.recoil - 0.4) / 0.6, y = tip + b, fr = (12 + lvl * 2) * u * (0.6 + k * 0.6) * mk;
     ctx.globalCompositeOperation = 'lighter';
     const fg = ctx.createRadialGradient(0, y - fr * 0.3, 0, 0, y - fr * 0.3, fr * 1.2); fg.addColorStop(0, `rgba(255,250,220,${k})`); fg.addColorStop(0.35, `rgba(255,190,60,${0.8 * k})`); fg.addColorStop(1, 'rgba(255,90,20,0)');
     ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(-3 * u, y); ctx.lineTo(0, y - fr * 1.6); ctx.lineTo(3 * u, y); ctx.closePath(); ctx.fill();
@@ -2529,7 +2585,7 @@ function drawSeat(s) {
     ctx.restore(); ctx.save(); ctx.translate(0, -P);
     // shadow of mast and gun far below on the water
     ctx.save(); ctx.translate(16 * S * hgt, 26 * S * hgt); ctx.fillStyle = `rgba(0,4,14,${0.22 + tl * 0.05})`;
-    ell(0, 0, 20 * S * k, 20 * S * k); ctx.fill(); ctx.rotate(s.off); rr(-7 * S * k, -50 * S * k, 14 * S * k, 50 * S * k, 6 * S); ctx.fill(); ctx.restore();
+    ell(0, 0, 20 * S * k, 20 * S * k); ctx.fill(); ctx.rotate(s.off); ctx.scale(k, k); drawGunShadow(s, Math.min(6, Math.floor(Math.log2(Math.max(1, s.bet)))), s.normal + PI / 2 + s.off); ctx.restore();
     // the mast: a steel column rising from the seat to the turret, seen from above as its lit side
     const mw = 20 * S, mg = ctx.createLinearGradient(-mw, 0, mw, 0); mg.addColorStop(0, '#1a1f27'); mg.addColorStop(0.45, '#6d7783'); mg.addColorStop(1, '#151a21');
     ctx.fillStyle = mg; rr(-mw, 0, mw * 2, P * 0.9, 6 * S); ctx.fill();
